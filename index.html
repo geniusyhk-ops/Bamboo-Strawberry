@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="담양 설향">
+<title>담양 설향 경매</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍓</text></svg>">
+<style>
+:root { --bg:#fff; --fg:#222; --card:#fff5f5; --line:#e0c8c8; --accent:#e57373; --muted:#777; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#1c1c1e; --fg:#eee; --card:#2a2224; --line:#4a3a3c; --muted:#aaa; }
+}
+body { margin:0; padding:12px; padding-top:calc(12px + env(safe-area-inset-top, 0px)); font-family:-apple-system,'Noto Sans KR',sans-serif; background:var(--bg); color:var(--fg); }
+h1 { font-size:18px; margin:4px 0 10px; }
+.bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+select, input, button { font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
+input { width:110px; }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:14px; line-height:1.5; }
+.card b { display:block; font-size:15px; }
+.muted { color:var(--muted); font-size:13px; }
+.wrap { overflow-x:auto; }
+table { border-collapse:collapse; width:100%; font-size:15px; }
+th { background:var(--accent); color:#fff; padding:8px 6px; }
+td { padding:7px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+td:nth-child(1) { text-align:center; color:var(--muted); }
+td:nth-child(2) { text-align:left; }
+</style>
+</head>
+<body>
+<h1>🍓 가락시장 담양 설향 경매</h1>
+<div class="bar">
+  <select id="date" onchange="load(this.value)"></select>
+  <select id="pack" onchange="render()"><option value="">전체 포장</option></select>
+  <input id="qty" type="number" inputmode="numeric" placeholder="내 수량" oninput="render()">
+  <button onclick="load(document.getElementById('date').value)">새로고침</button>
+</div>
+<div id="status" class="muted"></div>
+<div id="cards" class="cards"></div>
+<div class="wrap"><table id="tbl"></table></div>
+
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbzbK5rRhLQFu_yTlWXWDpzjU88jwvpzpZnBbCaw3arq6hbgTwHQEFL-GjM9VtDIxLCW/exec';
+var DATA = { dates: [], date: '', rows: [] };
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, function(c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+function fmtDate(d) {
+  d = String(d);
+  return d.length === 8 ? d.slice(0, 4) + '.' + d.slice(4, 6) + '.' + d.slice(6) : d;
+}
+function num(n) { return Number(n).toLocaleString('ko-KR'); }
+
+function show(res) { DATA = res; buildSelects(); render(); }
+
+function load(d) {
+  var st = document.getElementById('status');
+  st.textContent = '불러오는 중...';
+  fetch(API + '?view=json&date=' + encodeURIComponent(d || ''))
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+      try { localStorage.setItem('last_' + (res.date || ''), JSON.stringify(res)); } catch (e) {}
+      show(res);
+    })
+    .catch(function(err) {
+      st.textContent = '불러오기 실패: ' + err.message + ' (네트워크를 확인하세요)';
+    });
+}
+
+function buildSelects() {
+  document.getElementById('date').innerHTML = DATA.dates.map(function(d) {
+    return '<option value="' + d + '"' + (d === DATA.date ? ' selected' : '') + '>' + fmtDate(d) + '</option>';
+  }).join('');
+
+  var packs = [];
+  DATA.rows.forEach(function(r) { if (packs.indexOf(r.pack) < 0) packs.push(r.pack); });
+  document.getElementById('pack').innerHTML = '<option value="">전체 포장</option>' +
+    packs.map(function(p) { return '<option value="' + esc(p) + '">' + esc(p) + '</option>'; }).join('');
+}
+
+function render() {
+  var pack = document.getElementById('pack').value;
+  var q = document.getElementById('qty').value;
+  var st = document.getElementById('status');
+
+  if (!DATA.dates.length) {
+    st.textContent = '저장된 데이터가 없습니다. 자동 실행 후 표시됩니다.';
+    document.getElementById('cards').innerHTML = '';
+    document.getElementById('tbl').innerHTML = '';
+    return;
+  }
+
+  var rows = DATA.rows.filter(function(r) {
+    return (!pack || r.pack === pack) && (q === '' || r.qty === Number(q));
+  });
+  st.textContent = fmtDate(DATA.date) + ' · ' + rows.length + '건 표시 / 전체 ' + DATA.rows.length + '건';
+
+  var g = {}, order = [];
+  rows.forEach(function(r) {
+    if (!g[r.pack]) { g[r.pack] = { n: 0, qty: 0, wsum: 0, max: r.price, min: r.price }; order.push(r.pack); }
+    var x = g[r.pack];
+    x.n++; x.qty += r.qty; x.wsum += r.price * r.qty;
+    if (r.price > x.max) x.max = r.price;
+    if (r.price < x.min) x.min = r.price;
+  });
+  document.getElementById('cards').innerHTML = order.map(function(p) {
+    var x = g[p];
+    var avg = x.qty ? Math.round(x.wsum / x.qty) : 0;
+    return '<div class="card"><b>' + esc(p) + '</b>' + x.n + '건 · 수량 ' + num(x.qty) +
+      '<br>평균 ' + num(avg) + '원<br><span class="muted">최고 ' + num(x.max) +
+      ' / 최저 ' + num(x.min) + '</span></div>';
+  }).join('');
+
+  var hasTime = rows.some(function(r) { return r.time; });
+  var html = '<tr><th>No</th><th>포장/등급</th><th>단가</th><th>수량</th><th>법인</th>' +
+    (hasTime ? '<th>시간</th>' : '') + '</tr>';
+  rows.forEach(function(r, i) {
+    html += '<tr><td>' + (i + 1) + '</td><td>' + esc(r.pack) + '</td><td>' + num(r.price) +
+      '</td><td>' + num(r.qty) + '</td><td>' + esc(r.corp) + '</td>' +
+      (hasTime ? '<td>' + esc(r.time) + '</td>' : '') + '</tr>';
+  });
+  document.getElementById('tbl').innerHTML = html;
+}
+
+load('');
+</script>
+</body>
+</html>
