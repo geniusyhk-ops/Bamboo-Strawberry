@@ -9,44 +9,105 @@
 <title>담양 설향 경매</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🍓</text></svg>">
 <style>
-:root { --bg:#fff; --fg:#222; --card:#fff5f5; --line:#e0c8c8; --accent:#e57373; --muted:#777; }
+:root { --bg:#fff; --fg:#222; --card:#fff5f5; --line:#e0c8c8; --accent:#e57373; --accent-d:#b94545; --hit:#fff0d6; --muted:#666; }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#1c1c1e; --fg:#eee; --card:#2a2224; --line:#4a3a3c; --muted:#aaa; }
+  :root { --bg:#1c1c1e; --fg:#eee; --card:#2a2224; --line:#4a3a3c; --hit:#3a3020; --muted:#b0b0b0; }
 }
-body { margin:0; padding:12px; padding-top:calc(12px + env(safe-area-inset-top, 0px)); font-family:-apple-system,'Noto Sans KR',sans-serif; background:var(--bg); color:var(--fg); }
-h1 { font-size:18px; margin:4px 0 10px; }
-.bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
-select, input, button { font-size:16px; padding:8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--fg); }
-input { width:110px; }
-.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-bottom:10px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:14px; line-height:1.5; }
-.card b { display:block; font-size:15px; }
-.muted { color:var(--muted); font-size:13px; }
+* { box-sizing:border-box; }
+body { margin:0; padding:16px; padding-top:calc(16px + env(safe-area-inset-top, 0px)); font-family:-apple-system,'Noto Sans KR',sans-serif; font-size:16px; line-height:1.5; background:var(--bg); color:var(--fg); }
+main { max-width:720px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 12px; }
+h2 { font-size:18px; margin:28px 0 8px; }
+.muted { color:var(--muted); font-size:14px; }
+select, input, button { font:inherit; border:1px solid var(--line); border-radius:10px; background:var(--bg); color:var(--fg); }
+select, button { min-height:48px; padding:0 12px; }
+button { cursor:pointer; }
+:focus-visible { outline:3px solid var(--accent-d); outline-offset:2px; }
+
+.top { display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:12px; }
+
+/* 내 줄 찾기: 화면에서 가장 크게 */
+.finder { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px; }
+.finder label { display:block; font-size:14px; color:var(--muted); font-weight:600; }
+.finder input { width:100%; height:56px; margin-top:4px; padding:0 12px; font-size:22px; font-weight:700; }
+.finder select { width:100%; margin-top:4px; }
+#status { margin-top:10px; }
+
+/* 결과 */
+details { margin-bottom:12px; }
+summary { min-height:48px; display:flex; align-items:center; padding:0 14px; border:1px solid var(--line); border-radius:12px; font-weight:700; cursor:pointer; background:var(--card); }
+details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radius:0; }
+.list { border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; }
+.item { display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
+.item:last-child { border-bottom:0; }
+.item.hit { background:var(--hit); border-left:5px solid var(--accent-d); }
+.who b, .nums b { font-size:17px; }
+.who span { display:block; }
+.nums { text-align:right; white-space:nowrap; }
+.rec { background:var(--accent-d); color:#fff; border-color:var(--accent-d); font-weight:700; min-width:76px; }
+.rec:disabled { background:var(--muted); border-color:var(--muted); }
+.empty { padding:18px 14px; color:var(--muted); }
+
+/* 포장별 시세 요약 */
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; margin-bottom:12px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:15px; line-height:1.6; }
+.card b { display:block; font-size:17px; }
+
+/* 내 출하 내역 */
+.bar { display:flex; gap:8px; margin-bottom:10px; }
+.log-item { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:10px 14px; border:1px solid var(--line); border-radius:12px; margin-bottom:8px; background:var(--card); }
+.log-item b { font-size:16px; }
+.del { min-height:44px; }
 .wrap { overflow-x:auto; }
-table { border-collapse:collapse; width:100%; font-size:15px; }
-th { background:var(--accent); color:#fff; padding:8px 6px; }
-td { padding:7px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
-td:nth-child(1) { text-align:center; color:var(--muted); }
-td:nth-child(2) { text-align:left; }
+table { border-collapse:collapse; width:100%; font-size:16px; }
+th { background:var(--card); padding:8px 6px; border-bottom:2px solid var(--accent-d); font-size:14px; white-space:nowrap; }
+td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+td:first-child { text-align:center; }
+.note { margin-top:14px; }
 </style>
 </head>
 <body>
-<h1>🍓 가락시장 담양 설향 경매</h1>
-<div class="bar">
-  <select id="date" onchange="load(this.value)"></select>
-  <select id="pack" onchange="render()"><option value="">전체 포장</option></select>
-  <input id="qty" type="number" inputmode="numeric" placeholder="내 수량" oninput="render()">
-  <input id="price" type="number" inputmode="numeric" placeholder="내 단가" oninput="render()">
+<main>
+<header class="top">
+  <h1 style="grid-column:1/-1">🍓 가락시장 담양 설향 경매</h1>
+  <select id="date" aria-label="경매일" onchange="load(this.value)"></select>
   <button onclick="load(document.getElementById('date').value)">새로고침</button>
-</div>
-<div id="status" class="muted"></div>
+</header>
+
+<section class="finder" aria-label="내 줄 찾기">
+  <div class="fields">
+    <label>내 수량<input id="qty" type="number" inputmode="numeric" placeholder="예: 18" oninput="render()"></label>
+    <label>내 단가<input id="price" type="number" inputmode="numeric" placeholder="예: 10000" oninput="render()"></label>
+  </div>
+  <label>포장/등급
+    <select id="pack" onchange="render()"><option value="">전체 포장</option></select>
+  </label>
+  <div id="status" class="muted" role="status"></div>
+</section>
+
+<details id="allBox">
+  <summary id="allSum">전체 내역 보기</summary>
+  <div id="tbl" class="list"></div>
+</details>
+
 <div id="cards" class="cards"></div>
-<div class="wrap"><table id="tbl"></table></div>
+
+<h2>내 출하 내역</h2>
+<div id="logSum" class="muted"></div>
+<div class="bar"><button onclick="exportCsv()">엑셀(CSV)로 내보내기</button></div>
+<div id="logList"></div>
+
+<h2>월별 합계</h2>
+<div class="wrap"><table id="monTbl"></table></div>
+<div class="muted note">기록은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요.</div>
+</main>
 
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbzbK5rRhLQFu_yTlWXWDpzjU88jwvpzpZnBbCaw3arq6hbgTwHQEFL-GjM9VtDIxLCW/exec';
 var DATA = { dates: [], date: '', rows: [] };
 var VIEW = [];
+var lastActive;
 
 function esc(s) {
   return String(s).replace(/[&<>"]/g, function(c) {
@@ -106,6 +167,15 @@ function render() {
   VIEW = rows;
   st.textContent = fmtDate(DATA.date) + ' · ' + rows.length + '건 표시 / 전체 ' + DATA.rows.length + '건';
 
+  // 조건을 입력하면 결과를 펼치고, 지우면 접는다 (직접 펼친 상태는 조건이 바뀔 때까지 유지)
+  var active = pack !== '' || q !== '' || pr !== '';
+  var hitMode = q !== '' || pr !== '';
+  var box = document.getElementById('allBox');
+  if (active !== lastActive) { box.open = active; lastActive = active; }
+  document.getElementById('allSum').textContent = active
+    ? '내 조건에 맞는 ' + rows.length + '건'
+    : '전체 내역 ' + rows.length + '건 보기';
+
   var g = {}, order = [];
   rows.forEach(function(r) {
     if (!g[r.pack]) { g[r.pack] = { n: 0, qty: 0, wsum: 0, max: r.price, min: r.price }; order.push(r.pack); }
@@ -122,45 +192,127 @@ function render() {
       ' / 최저 ' + num(x.min) + '</span></div>';
   }).join('');
 
-  var hasTime = rows.some(function(r) { return r.time; });
-  var html = '<tr><th>No</th><th>포장/등급</th><th>단가</th><th>수량</th><th>법인</th>' +
-    (hasTime ? '<th>시간</th>' : '') + '<th></th></tr>';
-  rows.forEach(function(r, i) {
-    html += '<tr><td>' + (i + 1) + '</td><td>' + esc(r.pack) + '</td><td>' + num(r.price) +
-      '</td><td>' + num(r.qty) + '</td><td>' + esc(r.corp) + '</td>' +
-      (hasTime ? '<td>' + esc(r.time) + '</td>' : '') +
-      '<td><button onclick="record(' + i + ',this)">기록</button></td></tr>';
-  });
-  document.getElementById('tbl').innerHTML = html;
+  document.getElementById('tbl').innerHTML = rows.length
+    ? rows.map(function(r, i) {
+        var sub = esc(r.corp) + (r.time ? ' · ' + esc(r.time) : '');
+        return '<div class="item' + (hitMode ? ' hit' : '') + '"><div class="who"><b>' + esc(r.pack) +
+          '</b><span class="muted">' + sub + '</span></div>' +
+          '<div class="nums"><b>' + num(r.price) + '</b>원<span class="muted"> × ' + num(r.qty) + '</span></div>' +
+          '<button class="rec" onclick="record(' + i + ',this)">기록</button></div>';
+      }).join('')
+    : '<div class="empty">맞는 줄이 없어요. 수량과 단가를 다시 확인해 보세요.</div>';
 }
 
-// 고른 낙찰 건을 출하 기록 시트에 한 줄 추가 (열쇠는 이 폰의 localStorage에만 저장)
+// ===== 내 출하 내역: 이 폰의 브라우저(localStorage)에만 저장 =====
+var LOG_KEY = 'ship_log';
+
+function getLog() {
+  try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) { return []; }
+}
+function sortedLog() {
+  return getLog().sort(function(a, b) {
+    return a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.pack < b.pack ? -1 : a.pack > b.pack ? 1 : 0);
+  });
+}
+function dashDate(d) { d = String(d); return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6); }
+
+// 그날 그 포장/등급 전체 낙찰의 최고·최저·평균(수량 가중평균). 기록하는 순간의 값을 함께 저장한다
+function packStats(pack) {
+  var qty = 0, wsum = 0, max = -Infinity, min = Infinity;
+  DATA.rows.forEach(function(r) {
+    if (r.pack !== pack) return;
+    qty += r.qty; wsum += r.price * r.qty;
+    if (r.price > max) max = r.price;
+    if (r.price < min) min = r.price;
+  });
+  return { max: max, min: min, avg: qty ? Math.round(wsum / qty) : 0 };
+}
+
 function record(i, btn) {
   var r = VIEW[i];
   if (!r) return;
-  var key = localStorage.getItem('ship_token') || prompt('출하 기록 열쇠를 입력하세요');
-  if (!key) return;
+  var s = packStats(r.pack), log = getLog();
+  log.push({ id: Date.now(), date: DATA.date, pack: r.pack, max: s.max, min: s.min, avg: s.avg,
+             price: r.price, qty: r.qty, corp: r.corp });
+  try {
+    localStorage.setItem(LOG_KEY, JSON.stringify(log));
+  } catch (e) {
+    document.getElementById('status').textContent = '저장 실패: ' + e.message;
+    return;
+  }
   btn.disabled = true;
-  btn.textContent = '...';
-  // 본문을 문자열로 보내면 사전 확인 요청 없이 Apps Script로 전달된다
-  fetch(API, {
-    method: 'POST',
-    body: JSON.stringify({ token: key, date: DATA.date, pack: r.pack, price: r.price,
-                           qty: r.qty, corp: r.corp, time: r.time })
-  })
-    .then(function(res) { return res.json(); })
-    .then(function(res) {
-      if (res.ok) { localStorage.setItem('ship_token', key); btn.textContent = '기록됨 ✓'; return; }
-      if (res.error === '인증 실패') localStorage.removeItem('ship_token');
-      btn.disabled = false; btn.textContent = '기록';
-      alert('기록 실패: ' + res.error);
-    })
-    .catch(function(err) {
-      btn.disabled = false; btn.textContent = '기록';
-      alert('기록 실패: ' + err.message);
-    });
+  btn.textContent = '기록됨 ✓';
+  renderLog();
 }
 
+function delRecord(id) {
+  if (!confirm('이 기록을 삭제할까요?')) return;
+  localStorage.setItem(LOG_KEY, JSON.stringify(getLog().filter(function(x) { return x.id !== id; })));
+  renderLog();
+}
+
+// 경매일의 연-월별 건수·수량·출하금액, 평균 공판가(수량 가중평균)
+function monthly(log) {
+  var m = {};
+  log.forEach(function(x) {
+    var k = String(x.date).slice(0, 4) + '-' + String(x.date).slice(4, 6);
+    var o = m[k] || (m[k] = { month: k, n: 0, qty: 0, amt: 0 });
+    o.n++; o.qty += x.qty; o.amt += x.price * x.qty;
+  });
+  return Object.keys(m).sort().map(function(k) {
+    m[k].avg = m[k].qty ? Math.round(m[k].amt / m[k].qty) : 0;
+    return m[k];
+  });
+}
+
+function renderLog() {
+  var log = sortedLog(), qty = 0, amt = 0, html = '';
+  var mon = '<tr><th>월</th><th>건수</th><th>수량</th><th>출하금액</th><th>평균 공판가</th></tr>';
+  monthly(log).forEach(function(o) {
+    mon += '<tr><td>' + o.month + '</td><td>' + num(o.n) + '</td><td>' + num(o.qty) +
+      '</td><td>' + num(o.amt) + '</td><td>' + num(o.avg) + '</td></tr>';
+  });
+  document.getElementById('monTbl').innerHTML = log.length ? mon : '';
+  log.forEach(function(x) {
+    qty += x.qty; amt += x.price * x.qty;
+    html += '<div class="log-item"><div><b>' + dashDate(x.date) + ' · ' + esc(x.pack) + '</b>' +
+      '<div>내 공판가 ' + num(x.price) + ' × ' + num(x.qty) + ' = <b>' + num(x.price * x.qty) + '원</b></div>' +
+      '<div class="muted">그날 최고 ' + num(x.max) + ' · 최저 ' + num(x.min) + ' · 평균 ' + num(x.avg) + '</div></div>' +
+      '<button class="del" onclick="delRecord(' + x.id + ')">삭제</button></div>';
+  });
+  document.getElementById('logList').innerHTML = html;
+  document.getElementById('logSum').textContent = log.length
+    ? log.length + '건 · 총 수량 ' + num(qty) + ' · 출하금액 합계 ' + num(amt) + '원'
+    : '아직 기록이 없습니다. 위에서 내 수량·단가에 맞는 줄의 "기록"을 누르세요.';
+}
+
+function csvCell(v) {
+  v = String(v);
+  return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+}
+
+// 엑셀·구글 시트에서 바로 열리는 CSV (맨 앞 BOM이 있어야 엑셀에서 한글이 안 깨진다)
+function exportCsv() {
+  var log = sortedLog();
+  if (!log.length) { document.getElementById('status').textContent = '내보낼 기록이 없습니다.'; return; }
+  var rows = [['경매일자', '포장/등급', '최고가', '최저가', '평균가', '내 공판가', '수량', '출하금액', '법인']]
+    .concat(log.map(function(x) {
+      return [dashDate(x.date), x.pack, x.max, x.min, x.avg, x.price, x.qty, x.price * x.qty, x.corp];
+    }));
+  // 상세 줄 아래에 빈 줄을 두고 월별 합계를 붙인다 (시트에서 정렬·피벗할 땐 이 아래 블록은 빼고 쓴다)
+  rows.push([], ['월별 합계'], ['월', '건수', '수량', '출하금액', '평균 공판가']);
+  monthly(log).forEach(function(o) { rows.push([o.month, o.n, o.qty, o.amt, o.avg]); });
+  var csv = '﻿' + rows.map(function(l) { return l.map(csvCell).join(','); }).join('\r\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = '딸기출하_' + new Date().toLocaleDateString('sv-SE') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+}
+
+renderLog();
 load('');
 </script>
 </body>
