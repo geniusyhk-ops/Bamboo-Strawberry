@@ -56,6 +56,7 @@ details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radiu
 
 /* 내 출하 내역 */
 .bar { display:flex; gap:8px; margin-bottom:10px; }
+.bar .rec { flex:1; }
 .log-item { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:10px 14px; border:1px solid var(--line); border-radius:12px; margin-bottom:8px; background:var(--card); }
 .log-item b { font-size:16px; }
 .del { min-height:44px; }
@@ -95,7 +96,11 @@ td:first-child { text-align:center; }
 
 <h2>내 출하 내역</h2>
 <div id="logSum" class="muted"></div>
-<div class="bar"><button onclick="exportCsv()">엑셀(CSV)로 내보내기</button></div>
+<div class="bar">
+  <button class="rec" onclick="exportXlsx(this)">엑셀 양식(.xlsx)으로 내보내기</button>
+  <button onclick="exportCsv()">CSV</button>
+</div>
+<div id="expMsg" class="muted" role="status"></div>
 <div id="logList"></div>
 
 <h2>월별 합계</h2>
@@ -310,6 +315,95 @@ function exportCsv() {
   a.click();
   a.remove();
   setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+}
+
+// ===== 엑셀 양식(.xlsx) 내보내기: template.xlsx 의 데이터 탭에 기록을 채우면 요약·품목별·그래프는 수식이 계산한다 =====
+var TPL_URL = 'template.xlsx';
+var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+var JSZIP_SRI = 'sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==';
+var TPL_PACKS = ['1kg 특(1등)', '1kg 상(2등)', '1kg 보통(3등)', '1kg 5등', '1kg 9등(등외)', '2kg 특(1등)', '2kg 9등(등외)'];
+var TPL_MAX_ROWS = 1999;   // 양식 데이터 탭이 계산하는 줄 수 (2행~2000행)
+var TPL_EXTRA_FIRST = 12;  // 품목별 탭에서 새 포장 이름을 적는 빈 칸 A12~A16
+
+function loadJsZip() {
+  if (window.JSZip) return Promise.resolve();
+  return new Promise(function(ok, fail) {
+    var s = document.createElement('script');
+    s.src = JSZIP_URL; s.integrity = JSZIP_SRI; s.crossOrigin = 'anonymous';
+    s.onload = ok;
+    s.onerror = function() { fail(new Error('라이브러리를 불러오지 못했어요. 네트워크를 확인하세요.')); };
+    document.head.appendChild(s);
+  });
+}
+
+function xmlEsc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+// 시트 XML에서 칸(ref) 하나를 찾아 값으로 바꾼다. 양식과 맞지 않아 못 찾으면 멈춘다
+function setCell(xml, ref, val) {
+  var re = new RegExp('<c r="' + ref + '" s="(\\d+)"(?: t="\\w+")?(?: ?/>|>[\\s\\S]*?</c>)');
+  if (!re.test(xml)) throw new Error('양식 칸을 찾지 못했어요: ' + ref);
+  return xml.replace(re, function(m, s) {
+    return typeof val === 'number'
+      ? '<c r="' + ref + '" s="' + s + '"><v>' + val + '</v></c>'
+      : '<c r="' + ref + '" s="' + s + '" t="inlineStr"><is><t>' + xmlEsc(val) + '</t></is></c>';
+  });
+}
+
+// zip: 불러온 template.xlsx, log: 정렬된 기록. 채운 zip 을 돌려준다
+function fillWorkbook(zip, log) {
+  if (log.length > TPL_MAX_ROWS) throw new Error('기록이 ' + TPL_MAX_ROWS + '건을 넘어 양식에 다 담을 수 없어요.');
+  var data = zip.file('xl/worksheets/sheet3.xml').async('string');
+  var sum = zip.file('xl/worksheets/sheet1.xml').async('string');
+  var item = zip.file('xl/worksheets/sheet2.xml').async('string');
+  return Promise.all([data, sum, item]).then(function(x) {
+    var d = x[0], s = x[1], p = x[2], cols = 'ABCDEFGHI';
+    log.forEach(function(g, i) {
+      var r = i + 2;
+      var v = [dashDate(g.date), g.pack, g.max, g.min, g.avg, g.price, g.qty, g.price * g.qty, g.corp];
+      for (var c = 0; c < 9; c++) d = setCell(d, cols[c] + r, v[c]);
+    });
+    if (log.length) s = setCell(s, 'A9', dashDate(log[0].date).slice(0, 7));
+    var extra = [];
+    log.forEach(function(g) { if (TPL_PACKS.indexOf(g.pack) < 0 && extra.indexOf(g.pack) < 0) extra.push(g.pack); });
+    extra.slice(0, 5).forEach(function(nm, i) { p = setCell(p, 'A' + (TPL_EXTRA_FIRST + i), nm); });
+    zip.file('xl/worksheets/sheet3.xml', d);
+    zip.file('xl/worksheets/sheet1.xml', s);
+    zip.file('xl/worksheets/sheet2.xml', p);
+    return { zip: zip, skippedPacks: extra.slice(5) };
+  });
+}
+
+function exportXlsx(btn) {
+  var msg = document.getElementById('expMsg');
+  var log = sortedLog();
+  if (!log.length) { msg.textContent = '내보낼 기록이 없습니다.'; return; }
+  msg.textContent = '엑셀 파일을 만드는 중...';
+  btn.disabled = true;
+  Promise.all([loadJsZip(), fetch(TPL_URL).then(function(r) {
+    if (!r.ok) throw new Error('양식 파일을 불러오지 못했어요.');
+    return r.arrayBuffer();
+  })])
+    .then(function(x) { return window.JSZip.loadAsync(x[1]); })
+    .then(function(zip) { return fillWorkbook(zip, log); })
+    .then(function(res) {
+      return res.zip.generateAsync({
+        type: 'blob', compression: 'DEFLATE',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      }).then(function(blob) { return { blob: blob, skipped: res.skippedPacks }; });
+    })
+    .then(function(r) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(r.blob);
+      a.download = '딸기출하_' + new Date().toLocaleDateString('sv-SE') + '.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
+      msg.textContent = '내려받았어요. 열면 요약·품목별·그래프가 자동 계산돼 있어요.' +
+        (r.skipped.length ? ' (새 포장 ' + r.skipped.length + '종은 품목별 탭 빈 칸이 모자라 직접 추가해야 해요.)' : '');
+    })
+    .catch(function(e) { msg.textContent = '내보내기 실패: ' + e.message; })
+    .then(function() { btn.disabled = false; });
 }
 
 renderLog();
