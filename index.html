@@ -217,8 +217,31 @@ var LOG_KEY = 'ship_log';
 function getLog() {
   try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) { return []; }
 }
-function sortedLog() {
-  return getLog().sort(function(a, b) {
+// 같은 경매일·같은 "Nkg 특(1등)" 안에서 서로 다른 내 공판가가 여러 개면 높은 가격부터 등급을 나눈다.
+// 2kg: 특·상·보통, 1kg: 특·기형 (가격 종류가 더 많으면 마지막 등급에 묶는다). 저장값과 화면·CSV는 그대로 두고 엑셀 양식에만 쓴다
+var TIERS = { 1: ['특(1등)', '기형'], 2: ['특(1등)', '상(1등)', '보통(1등)'] };
+function tierLog(log) {
+  var prices = {};
+  log.forEach(function(x) {
+    var m = /^(\d+)kg 특\(1등\)$/.exec(x.pack);
+    if (!m || !TIERS[m[1]]) return;
+    var k = x.date + '|' + m[1];
+    (prices[k] = prices[k] || []);
+    if (prices[k].indexOf(x.price) < 0) prices[k].push(x.price);
+  });
+  return log.map(function(x) {
+    var m = /^(\d+)kg 특\(1등\)$/.exec(x.pack);
+    if (!m || !TIERS[m[1]]) return x;
+    var p = prices[x.date + '|' + m[1]].sort(function(a, b) { return b - a; });
+    var t = TIERS[m[1]], c = {};
+    for (var key in x) c[key] = x[key];
+    c.pack = m[1] + 'kg ' + t[Math.min(p.indexOf(x.price), t.length - 1)];
+    return c;
+  });
+}
+function sortedLog(tiered) {
+  var l = getLog();
+  return (tiered ? tierLog(l) : l).sort(function(a, b) {
     return a.date !== b.date ? (a.date < b.date ? -1 : 1) : (a.pack < b.pack ? -1 : a.pack > b.pack ? 1 : 0);
   });
 }
@@ -398,7 +421,7 @@ function fillWorkbook(zip, log) {
 
 function exportXlsx(btn) {
   var msg = document.getElementById('expMsg');
-  var log = sortedLog();
+  var log = sortedLog(true);  // 등급 나누기는 엑셀 양식에만 적용
   if (!log.length) { msg.textContent = '내보낼 기록이 없습니다.'; return; }
   msg.textContent = '엑셀 파일을 만드는 중...';
   btn.disabled = true;
