@@ -103,6 +103,9 @@ td:first-child { text-align:center; }
 <div id="expMsg" class="muted" role="status"></div>
 <div id="logList"></div>
 
+<h2>일별 합계</h2>
+<div class="wrap"><table id="dayTbl"></table></div>
+
 <h2>월별 합계</h2>
 <div class="wrap"><table id="monTbl"></table></div>
 <div class="muted note">기록은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요.</div>
@@ -256,11 +259,11 @@ function delRecord(id) {
   renderLog();
 }
 
-// 경매일의 연-월별 건수·수량·출하금액, 평균 공판가(수량 가중평균)
-function monthly(log) {
+// 경매일의 연-월별(또는 일별) 건수·수량·출하금액, 평균 공판가(수량 가중평균)
+function monthly(log, daily) {
   var m = {};
   log.forEach(function(x) {
-    var k = String(x.date).slice(0, 4) + '-' + String(x.date).slice(4, 6);
+    var k = daily ? dashDate(x.date) : String(x.date).slice(0, 4) + '-' + String(x.date).slice(4, 6);
     var o = m[k] || (m[k] = { month: k, n: 0, qty: 0, amt: 0 });
     o.n++; o.qty += x.qty; o.amt += x.price * x.qty;
   });
@@ -272,12 +275,16 @@ function monthly(log) {
 
 function renderLog() {
   var log = sortedLog(), qty = 0, amt = 0, html = '';
-  var mon = '<tr><th>월</th><th>건수</th><th>수량</th><th>출하금액</th><th>평균 공판가</th></tr>';
-  monthly(log).forEach(function(o) {
-    mon += '<tr><td>' + o.month + '</td><td>' + num(o.n) + '</td><td>' + num(o.qty) +
-      '</td><td>' + num(o.amt) + '</td><td>' + num(o.avg) + '</td></tr>';
-  });
-  document.getElementById('monTbl').innerHTML = log.length ? mon : '';
+  function sumTable(label, daily) {
+    var h = '<tr><th>' + label + '</th><th>건수</th><th>수량</th><th>출하금액</th><th>평균 공판가</th></tr>';
+    monthly(log, daily).forEach(function(o) {
+      h += '<tr><td>' + o.month + '</td><td>' + num(o.n) + '</td><td>' + num(o.qty) +
+        '</td><td>' + num(o.amt) + '</td><td>' + num(o.avg) + '</td></tr>';
+    });
+    return log.length ? h : '';
+  }
+  document.getElementById('dayTbl').innerHTML = sumTable('경매일', true);
+  document.getElementById('monTbl').innerHTML = sumTable('월', false);
   log.forEach(function(x) {
     qty += x.qty; amt += x.price * x.qty;
     html += '<div class="log-item"><div><b>' + dashDate(x.date) + ' · ' + esc(x.pack) + '</b>' +
@@ -305,6 +312,8 @@ function exportCsv() {
       return [dashDate(x.date), x.pack, x.max, x.min, x.avg, x.price, x.qty, x.price * x.qty, x.corp];
     }));
   // 상세 줄 아래에 빈 줄을 두고 월별 합계를 붙인다 (시트에서 정렬·피벗할 땐 이 아래 블록은 빼고 쓴다)
+  rows.push([], ['일별 합계'], ['경매일', '건수', '수량', '출하금액', '평균 공판가']);
+  monthly(log, true).forEach(function(o) { rows.push([o.month, o.n, o.qty, o.amt, o.avg]); });
   rows.push([], ['월별 합계'], ['월', '건수', '수량', '출하금액', '평균 공판가']);
   monthly(log).forEach(function(o) { rows.push([o.month, o.n, o.qty, o.amt, o.avg]); });
   var csv = '﻿' + rows.map(function(l) { return l.map(csvCell).join(','); }).join('\r\n');
@@ -349,13 +358,27 @@ function setCell(xml, ref, val) {
   });
 }
 
+// 탭 이름 → 시트 파일 경로 (양식에 탭이 추가돼 번호가 밀려도 맞는 탭을 고른다)
+function sheetPath(zip, name) {
+  return Promise.all([zip.file('xl/workbook.xml').async('string'),
+                      zip.file('xl/_rels/workbook.xml.rels').async('string')]).then(function(x) {
+    var m = x[0].match(new RegExp('<sheet [^>]*name="' + name + '"[^>]*r:id="([^"]+)"'));
+    var t = m && x[1].match(new RegExp('<Relationship [^>]*Target="([^"]+)"[^>]*Id="' + m[1] + '"'));
+    if (!t) throw new Error('양식에 "' + name + '" 탭이 없어요.');
+    return t[1].replace(/^\//, '');
+  });
+}
+
 // zip: 불러온 template.xlsx, log: 정렬된 기록. 채운 zip 을 돌려준다
 function fillWorkbook(zip, log) {
   if (log.length > TPL_MAX_ROWS) throw new Error('기록이 ' + TPL_MAX_ROWS + '건을 넘어 양식에 다 담을 수 없어요.');
-  var data = zip.file('xl/worksheets/sheet3.xml').async('string');
-  var sum = zip.file('xl/worksheets/sheet1.xml').async('string');
-  var item = zip.file('xl/worksheets/sheet2.xml').async('string');
-  return Promise.all([data, sum, item]).then(function(x) {
+  var names = ['데이터', '요약', '품목별'];
+  return Promise.all(names.map(function(n) { return sheetPath(zip, n); })).then(function(paths) {
+    return Promise.all(paths.map(function(pa) { return zip.file(pa).async('string'); })).then(function(x) {
+      return { paths: paths, x: x };
+    });
+  }).then(function(o) {
+    var x = o.x, paths = o.paths;
     var d = x[0], s = x[1], p = x[2], cols = 'ABCDEFGHI';
     log.forEach(function(g, i) {
       var r = i + 2;
@@ -366,9 +389,9 @@ function fillWorkbook(zip, log) {
     var extra = [];
     log.forEach(function(g) { if (TPL_PACKS.indexOf(g.pack) < 0 && extra.indexOf(g.pack) < 0) extra.push(g.pack); });
     extra.slice(0, 5).forEach(function(nm, i) { p = setCell(p, 'A' + (TPL_EXTRA_FIRST + i), nm); });
-    zip.file('xl/worksheets/sheet3.xml', d);
-    zip.file('xl/worksheets/sheet1.xml', s);
-    zip.file('xl/worksheets/sheet2.xml', p);
+    zip.file(paths[0], d);
+    zip.file(paths[1], s);
+    zip.file(paths[2], p);
     return { zip: zip, skippedPacks: extra.slice(5) };
   });
 }
@@ -399,7 +422,7 @@ function exportXlsx(btn) {
       a.click();
       a.remove();
       setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
-      msg.textContent = '내려받았어요. 열면 요약·품목별·그래프가 자동 계산돼 있어요.' +
+      msg.textContent = '내려받았어요. 열면 요약·일별·품목별·그래프가 자동 계산돼 있어요.' +
         (r.skipped.length ? ' (새 포장 ' + r.skipped.length + '종은 품목별 탭 빈 칸이 모자라 직접 추가해야 해요.)' : '');
     })
     .catch(function(e) { msg.textContent = '내보내기 실패: ' + e.message; })
