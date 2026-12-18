@@ -36,6 +36,7 @@ td:nth-child(2) { text-align:left; }
   <select id="date" onchange="load(this.value)"></select>
   <select id="pack" onchange="render()"><option value="">전체 포장</option></select>
   <input id="qty" type="number" inputmode="numeric" placeholder="내 수량" oninput="render()">
+  <input id="price" type="number" inputmode="numeric" placeholder="내 단가" oninput="render()">
   <button onclick="load(document.getElementById('date').value)">새로고침</button>
 </div>
 <div id="status" class="muted"></div>
@@ -45,6 +46,7 @@ td:nth-child(2) { text-align:left; }
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbzbK5rRhLQFu_yTlWXWDpzjU88jwvpzpZnBbCaw3arq6hbgTwHQEFL-GjM9VtDIxLCW/exec';
 var DATA = { dates: [], date: '', rows: [] };
+var VIEW = [];
 
 function esc(s) {
   return String(s).replace(/[&<>"]/g, function(c) {
@@ -87,6 +89,7 @@ function buildSelects() {
 function render() {
   var pack = document.getElementById('pack').value;
   var q = document.getElementById('qty').value;
+  var pr = document.getElementById('price').value;
   var st = document.getElementById('status');
 
   if (!DATA.dates.length) {
@@ -97,8 +100,10 @@ function render() {
   }
 
   var rows = DATA.rows.filter(function(r) {
-    return (!pack || r.pack === pack) && (q === '' || r.qty === Number(q));
+    return (!pack || r.pack === pack) && (q === '' || r.qty === Number(q)) &&
+      (pr === '' || r.price === Number(pr));
   });
+  VIEW = rows;
   st.textContent = fmtDate(DATA.date) + ' · ' + rows.length + '건 표시 / 전체 ' + DATA.rows.length + '건';
 
   var g = {}, order = [];
@@ -119,13 +124,41 @@ function render() {
 
   var hasTime = rows.some(function(r) { return r.time; });
   var html = '<tr><th>No</th><th>포장/등급</th><th>단가</th><th>수량</th><th>법인</th>' +
-    (hasTime ? '<th>시간</th>' : '') + '</tr>';
+    (hasTime ? '<th>시간</th>' : '') + '<th></th></tr>';
   rows.forEach(function(r, i) {
     html += '<tr><td>' + (i + 1) + '</td><td>' + esc(r.pack) + '</td><td>' + num(r.price) +
       '</td><td>' + num(r.qty) + '</td><td>' + esc(r.corp) + '</td>' +
-      (hasTime ? '<td>' + esc(r.time) + '</td>' : '') + '</tr>';
+      (hasTime ? '<td>' + esc(r.time) + '</td>' : '') +
+      '<td><button onclick="record(' + i + ',this)">기록</button></td></tr>';
   });
   document.getElementById('tbl').innerHTML = html;
+}
+
+// 고른 낙찰 건을 출하 기록 시트에 한 줄 추가 (열쇠는 이 폰의 localStorage에만 저장)
+function record(i, btn) {
+  var r = VIEW[i];
+  if (!r) return;
+  var key = localStorage.getItem('ship_token') || prompt('출하 기록 열쇠를 입력하세요');
+  if (!key) return;
+  btn.disabled = true;
+  btn.textContent = '...';
+  // 본문을 문자열로 보내면 사전 확인 요청 없이 Apps Script로 전달된다
+  fetch(API, {
+    method: 'POST',
+    body: JSON.stringify({ token: key, date: DATA.date, pack: r.pack, price: r.price,
+                           qty: r.qty, corp: r.corp, time: r.time })
+  })
+    .then(function(res) { return res.json(); })
+    .then(function(res) {
+      if (res.ok) { localStorage.setItem('ship_token', key); btn.textContent = '기록됨 ✓'; return; }
+      if (res.error === '인증 실패') localStorage.removeItem('ship_token');
+      btn.disabled = false; btn.textContent = '기록';
+      alert('기록 실패: ' + res.error);
+    })
+    .catch(function(err) {
+      btn.disabled = false; btn.textContent = '기록';
+      alert('기록 실패: ' + err.message);
+    });
 }
 
 load('');
