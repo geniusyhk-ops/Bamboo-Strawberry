@@ -58,6 +58,7 @@ details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radiu
 .who span { display:block; }
 .nums { text-align:right; white-space:nowrap; }
 .rec { background:var(--accent-d); color:#fff; border-color:var(--accent-d); font-weight:700; min-width:76px; }
+.rec.delb { background:#37474F; border-color:#37474F; }
 .rec:disabled { background:var(--muted); border-color:var(--muted); }
 .empty { padding:18px 14px; color:var(--muted); }
 
@@ -218,9 +219,9 @@ function render() {
       (pr === '' || r.price === Number(pr));
   });
   VIEW = rows;
-  var cnt = {}, done = new Set();
-  getLog().forEach(function(x) { var k = x.date + '|' + x.pack + '|' + x.price + '|' + x.qty + '|' + x.corp; cnt[k] = (cnt[k] || 0) + 1; });
-  DATA.rows.forEach(function(r) { var k = DATA.date + '|' + r.pack + '|' + r.price + '|' + r.qty + '|' + r.corp; if (cnt[k] > 0) { cnt[k]--; done.add(r); } });
+  var cnt = {}, done = new Set(), doneId = new Map();
+  getLog().forEach(function(x) { var k = x.date + '|' + x.pack + '|' + x.price + '|' + x.qty + '|' + x.corp; (cnt[k] = cnt[k] || []).push(x.id); });
+  DATA.rows.forEach(function(r) { var k = DATA.date + '|' + r.pack + '|' + r.price + '|' + r.qty + '|' + r.corp; if (cnt[k] && cnt[k].length) { doneId.set(r, cnt[k].shift()); done.add(r); } });
   st.textContent = fmtDate(DATA.date) + ' · ' + rows.length + '건 표시 / 전체 ' + DATA.rows.length + '건';
 
   // 조건을 입력하면 결과를 펼치고, 지우면 접는다 (직접 펼친 상태는 조건이 바뀔 때까지 유지)
@@ -255,7 +256,7 @@ function render() {
           '<div class="who"><b>' + esc(r.pack) +
           '</b><span class="muted">' + sub + '</span></div>' +
           '<div class="nums"><b>' + num(r.price) + '</b>원<span class="muted"> × ' + num(r.qty) + '</span></div>' +
-          '<button class="rec" onclick="record(' + i + ',this)">기록</button></div>';
+          (done.has(r) ? '<button class="rec delb" onclick="delRecord(' + doneId.get(r) + ')">삭제</button>' : '<button class="rec" onclick="record(' + i + ',this)">기록</button>') + '</div>';
       }).join('')
     : '<div class="empty">맞는 줄이 없어요. 수량과 단가를 다시 확인해 보세요.</div>';
 }
