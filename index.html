@@ -626,10 +626,10 @@ function band(rows, corp, pack) {
 }
 
 function cmpSvg(days, corp, label, my, mkt, lo, hi) {
-  var W = 320, H = 128, L = 46, R = 12, T = 18, B = 22;
+  var W = 320, H = 152, L = 46, R = 12, T = 10, B = 22;
   function X(i) { return days.length > 1 ? L + (W - L - R) * i / (days.length - 1) : (L + W - R) / 2; }
   function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
-  var out = '<text x="' + L + '" y="9" style="font-size:12px;font-weight:800">' + label + '</text>', k;
+  var out = '<text x="' + (L + W - R) / 2 + '" y="' + (T + H - B) / 2 + '" text-anchor="middle" dominant-baseline="central" style="font-size:60px;font-weight:900;opacity:.11">' + label + '</text>', k;
   for (k = 0; k <= 2; k++) {
     var v = lo + (hi - lo) * k / 2, y = Y(v);
     out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#8886" stroke-width="1"/><text x="' + (L - 5) + '" y="' + y + '" text-anchor="end" dominant-baseline="central">' + num(Math.round(v)) + '</text>';
@@ -648,7 +648,7 @@ function cmpSvg(days, corp, label, my, mkt, lo, hi) {
     days.forEach(function(d, i) { var a = my[it.name] && my[it.name][d]; if (a) { var y = Y(a.s / a.q); pts.push(X(i) + ',' + y); dots += '<circle cx="' + X(i) + '" cy="' + y + '" r="4" fill="' + it.color + '"/>'; } });
     if (pts.length) out += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + it.color + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>' + dots;
   });
-  return '<svg class="linesvg" style="max-height:21vh" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="내 공판가와 ' + label + ' 최고·최저가 비교">' + out + '</svg>';
+  return '<svg class="linesvg" style="max-height:25vh" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="내 공판가와 ' + label + ' 최고·최저가 비교">' + out + '</svg>';
 }
 
 function openStats() {
@@ -681,7 +681,7 @@ function showStats(d, total, mkt) {
       if (!cdays.some(function(dt) { return CMP_ITEMS.some(function(it) { return band(mkt[dt] || [], c[0], it.mk); }); })) return;
       svgs += cmpSvg(cdays, c[0], c[1], my, mkt, lo, hi);
     });
-    if (svgs) cmpSlides = slide('<div class="st-title" style="margin-top:0">내 공판가 vs<br><b>청과별 최고·최저가</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 · 옅은 띠 = 그날 최저~최고가</p>' + svgs +
+    if (svgs) cmpSlides = slide('<div class="st-title" style="margin-top:0;font-size:22px">내 공판가 vs <b>최고·최저가</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 · 옅은 띠 = 그날 최저~최고가</p>' + svgs +
       '<div class="llegend" style="margin-top:2px">' + CMP_ITEMS.map(function(it) { return '<span><i style="' + sw + it.color + '"></i>내 ' + it.name + '</span>'; }).join('') + '</div>');
   }
   function slide(inner, last) { return '<section class="st-slide"><div class="st-wrap">' + inner + (last ? '' : '<p class="st-next">↑ 위로 밀면 다음 차트</p>') + '</div></section>'; }
