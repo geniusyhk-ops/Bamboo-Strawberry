@@ -629,7 +629,7 @@ function cmpSvg(days, corp, label, my, mkt, lo, hi) {
   var W = 320, H = 152, L = 46, R = 12, T = 10, B = 22;
   function X(i) { return days.length > 1 ? L + (W - L - R) * i / (days.length - 1) : (L + W - R) / 2; }
   function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
-  var out = '<text x="' + (L + W - R) / 2 + '" y="' + (T + H - B) / 2 + '" text-anchor="middle" dominant-baseline="central" style="font-size:60px;font-weight:900;opacity:.11">' + label + '</text>', k;
+  var out = '<text x="' + (L + W - R) / 2 + '" y="' + (T + 2) + '" text-anchor="middle" dominant-baseline="hanging" style="font-size:60px;font-weight:900;opacity:.2">' + label + '</text>', k;
   for (k = 0; k <= 2; k++) {
     var v = lo + (hi - lo) * k / 2, y = Y(v);
     out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#8886" stroke-width="1"/><text x="' + (L - 5) + '" y="' + y + '" text-anchor="end" dominant-baseline="central">' + num(Math.round(v)) + '</text>';
