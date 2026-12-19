@@ -42,6 +42,14 @@ details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radiu
 .item { display:grid; grid-template-columns:42px 1fr auto; grid-template-areas:"ck who rec" "ck nums rec"; column-gap:8px; row-gap:2px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); }
 .item.done { background:#f4a3a8; }
 @media (prefers-color-scheme: dark) { .item.done { background:#6e2a33; } }
+.item.pop { animation:rowpop .5s ease-out; }
+.item.pop .ck { animation:ckpop .5s cubic-bezier(.2,1.6,.4,1); }
+@keyframes rowpop { 0% { transform:scale(.97); box-shadow:0 0 0 0 rgba(185,69,69,.55); } 40% { transform:scale(1.02); box-shadow:0 0 0 10px rgba(185,69,69,0); } 100% { transform:none; } }
+@keyframes ckpop { 0% { transform:scale(0) rotate(-30deg); } 100% { transform:none; } }
+#toast { position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom, 0px)); transform:translate(-50%,20px); background:#1B7F3B; color:#fff; font-weight:700; font-size:18px; padding:12px 22px; border-radius:999px; opacity:0; pointer-events:none; z-index:50; }
+#toast.show { animation:toastin 1.4s ease-out; }
+@keyframes toastin { 0% { opacity:0; transform:translate(-50%,20px); } 15%,75% { opacity:1; transform:translate(-50%,0); } 100% { opacity:0; transform:translate(-50%,0); } }
+@media (prefers-reduced-motion: reduce) { .item.pop, .item.pop .ck { animation:none; } }
 .item.nock { grid-template-columns:1fr auto; grid-template-areas:"who rec" "nums rec"; }
 .item .ck { grid-area:ck; } .item .who { grid-area:who; } .item .nums { grid-area:nums; text-align:left; } .item .rec { grid-area:rec; }
 .item:last-child { border-bottom:0; }
@@ -145,6 +153,7 @@ td:first-child { text-align:center; }
 <div class="wrap"><table id="monTbl"></table></div>
 <div class="muted note">기록은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요.</div>
 </main>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="stats" role="dialog" aria-modal="true" aria-label="통계 차트" onclick="closeStats()"></div>
 
 <script>
@@ -315,6 +324,10 @@ function record(i, btn) {
   }
   renderLog();
   render();
+  // 기록했다는 느낌: 줄이 한 번 튀고 ✓가 커지며 나타나고, 폰이 짧게 진동한다
+  var row = document.querySelectorAll('#tbl .item')[i];
+  if (row) { row.classList.add('pop'); var t = document.getElementById('toast'); if (t) { t.textContent = '✓ 기록했어요'; t.classList.remove('show'); void t.offsetWidth; t.classList.add('show'); } }
+  if (navigator.vibrate) navigator.vibrate(40);
 }
 
 function delRecord(id) {
