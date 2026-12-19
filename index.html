@@ -565,9 +565,10 @@ function openStats() {
   }).join('');
   var sum = d.reduce(function(a, x) { return a + x.amt; }, 0);
   document.getElementById('stats').innerHTML = '<div class="st-wrap"><p class="st-hint">화면을 터치하면 닫혀요</p>' +
-    '<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div>' +
     '<div class="st-title">항목별<br><b>출하 수량 비율</b></div>' + donutSvg(d, total) + '<div class="legend">' + legend + '</div>' +
-    '<div class="st-title">항목별<br><b>출하 금액</b></div><p class="st-sub">단위: 원 (만 = 만원)</p>' + barsHtml(d) + '</div>';
+    '<div class="st-title">항목별<br><b>출하 금액</b></div><p class="st-sub">단위: 원 (만 = 만원)</p>' + barsHtml(d) +
+    '<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div>' + '</div>';
+
   var el = document.getElementById('stats');
   el.classList.add('on');
   el.scrollTop = 0;
