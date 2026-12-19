@@ -218,8 +218,8 @@ function getLog() {
   try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) { return []; }
 }
 // 같은 경매일·같은 "Nkg 특(1등)" 안에서 서로 다른 내 공판가가 여러 개면 높은 가격부터 등급을 나눈다.
-// 2kg: 특·상·보통, 1kg: 특·기형 (가격 종류가 더 많으면 마지막 등급에 묶는다). 저장값과 화면·CSV는 그대로 두고 엑셀 양식에만 쓴다
-var TIERS = { 1: ['특(1등)', '기형'], 2: ['특(1등)', '상(1등)', '보통(1등)'] };
+// 2kg: 특·상·보통, 1kg: 특·기형·바라 (가격이 2가지뿐이면 위에서부터 채운다. 가격 종류가 더 많으면 마지막 등급에 묶는다). 저장값과 화면·CSV는 그대로 두고 엑셀 양식에만 쓴다
+var TIERS = { 1: ['특(1등)', '기형', '바라'], 2: ['특(1등)', '상(1등)', '보통(1등)'] };
 function tierLog(log) {
   var prices = {};
   log.forEach(function(x) {
@@ -231,6 +231,7 @@ function tierLog(log) {
   });
   return log.map(function(x) {
     var m = /^(\d+)kg 특\(1등\)$/.exec(x.pack);
+    if (/^1kg (5등|9등\(등외\))$/.test(x.pack)) { var b = {}; for (var k in x) b[k] = x[k]; b.pack = '1kg 바라'; return b; }  // 1kg 5등·등외는 바라로
     if (!m || !TIERS[m[1]]) return x;
     var p = prices[x.date + '|' + m[1]].sort(function(a, b) { return b - a; });
     var t = TIERS[m[1]], c = {};
@@ -353,7 +354,7 @@ function exportCsv() {
 var TPL_URL = 'template.xlsx';
 var JSZIP_URL = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 var JSZIP_SRI = 'sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==';
-var TPL_PACKS = ['1kg 특(1등)', '1kg 상(2등)', '1kg 보통(3등)', '1kg 5등', '1kg 9등(등외)', '2kg 특(1등)', '2kg 9등(등외)'];
+var TPL_PACKS = ['1kg 특(1등)', '1kg 기형', '1kg 바라', '2kg 특(1등)', '2kg 상(1등)', '2kg 보통(1등)', '2kg 9등(등외)'];
 var TPL_MAX_ROWS = 1999;   // 양식 데이터 탭이 계산하는 줄 수 (2행~2000행)
 var TPL_EXTRA_FIRST = 12;  // 품목별 탭에서 새 포장 이름을 적는 빈 칸 A12~A16
 
@@ -445,7 +446,7 @@ function exportXlsx(btn) {
       a.click();
       a.remove();
       setTimeout(function() { URL.revokeObjectURL(a.href); }, 1000);
-      msg.textContent = '내려받았어요. 열면 요약·일별·품목별·그래프가 자동 계산돼 있어요.' +
+      msg.textContent = '내려받았어요. 열면 요약·일별·품목별·일별품목(수량·금액)이 자동 계산돼 있어요.' +
         (r.skipped.length ? ' (새 포장 ' + r.skipped.length + '종은 품목별 탭 빈 칸이 모자라 직접 추가해야 해요.)' : '');
     })
     .catch(function(e) { msg.textContent = '내보내기 실패: ' + e.message; })
