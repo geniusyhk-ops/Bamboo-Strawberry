@@ -209,7 +209,7 @@ function load(d) {
 
 function buildSelects() {
   document.getElementById('date').innerHTML = DATA.dates.map(function(d) {
-    return '<option value="' + d + '"' + (d === DATA.date ? ' selected' : '') + '>' + fmtDate(d) + '</option>';
+    return '<option value="' + esc(d) + '"' + (d === DATA.date ? ' selected' : '') + '>' + esc(fmtDate(d)) + '</option>';
   }).join('');
 
   var packs = [];
@@ -399,7 +399,9 @@ function renderLog() {
 }
 
 function csvCell(v) {
+  var isText = typeof v === 'string';
   v = String(v);
+  if (isText && /^[=+\-@\t\r]/.test(v)) v = "'" + v;   // 엑셀·시트가 수식으로 실행하지 않도록 (숫자 칸은 그대로)
   return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
 }
 
