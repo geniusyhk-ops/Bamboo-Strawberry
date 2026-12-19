@@ -90,6 +90,7 @@ td:first-child { text-align:center; }
   .st-title b { color:#7DBB6E; }
   .cols { border-bottom-color:#555; background:linear-gradient(to top,#3a3a3c 1px,transparent 1px) 0 0/100% 20%; }
 }
+.logbody { padding-top:8px; }
 .ck { text-align:center; font-size:46px; font-weight:900; line-height:1; color:#1B7F3B; }
 @media (prefers-color-scheme: dark) { .ck { color:#5CD68A; } }
 </style>
@@ -247,6 +248,7 @@ function render() {
 
 // ===== 내 출하 내역: 이 폰의 브라우저(localStorage)에만 저장 =====
 var LOG_KEY = 'ship_log';
+var LOG_OPEN = {};   // 날짜별 펼침 상태(직접 누른 것만 기억)
 
 function getLog() {
   try { return JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch (e) { return []; }
@@ -343,13 +345,24 @@ function renderLog() {
   }
   document.getElementById('dayTbl').innerHTML = sumTable('경매일', true);
   document.getElementById('monTbl').innerHTML = sumTable('월', false);
+  // 날짜별로 묶어 최신 날짜를 위에, 가장 최근 하루만 펼치고 나머지는 접는다 (직접 펼치고 접은 날은 기억)
+  var days = {}, order = [];
   log.forEach(function(x) {
     qty += x.qty; amt += x.price * x.qty;
-    html += '<div class="log-item"><div><b>' + dashDate(x.date) + ' · ' + esc(x.pack) + '</b>' +
+    var g = days[x.date] || (days[x.date] = { n: 0, qty: 0, amt: 0, html: '' });
+    if (!g.n) order.push(x.date);
+    g.n++; g.qty += x.qty; g.amt += x.price * x.qty;
+    g.html += '<div class="log-item"><div><b>' + esc(x.pack) + '</b>' +
       '<div>내 공판가 ' + num(x.price) + ' × ' + num(x.qty) + ' = <b>' + num(x.price * x.qty) + '원</b></div>' +
       '<div class="muted">그날 최고 ' + num(x.max) + ' · 최저 ' + num(x.min) + ' · 평균 ' + num(x.avg) + '</div></div>' +
       '<button class="del" onclick="delRecord(' + x.id + ')">삭제</button></div>';
   });
+  order.sort().reverse();
+  html = order.map(function(d, i) {
+    var g = days[d], open = d in LOG_OPEN ? LOG_OPEN[d] : i === 0;
+    return '<details class="logday"' + (open ? ' open' : '') + '><summary onclick="LOG_OPEN[\'' + d + '\'] = !this.parentNode.open"><b>' + dashDate(d) + '</b>&nbsp;· ' +
+      g.n + '건 · 수량 ' + num(g.qty) + ' · ' + num(g.amt) + '원</summary><div class="logbody">' + g.html + '</div></details>';
+  }).join('');
   document.getElementById('logList').innerHTML = html;
   document.getElementById('logSum').textContent = log.length
     ? log.length + '건 · 총 수량 ' + num(qty) + ' · 출하금액 합계 ' + num(amt) + '원'
