@@ -39,7 +39,7 @@ details { margin-bottom:12px; }
 summary { min-height:48px; display:flex; align-items:center; padding:0 14px; border:1px solid var(--line); border-radius:12px; font-weight:700; cursor:pointer; background:var(--card); }
 details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .list { border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; }
-.item { display:grid; grid-template-columns:1fr auto auto; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
+.item { display:grid; grid-template-columns:48px 1fr auto auto; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
 .item:last-child { border-bottom:0; }
 .item.hit { background:var(--hit); border-left:5px solid var(--accent-d); }
 .who b, .nums b { font-size:17px; }
@@ -66,6 +66,32 @@ th { background:var(--card); padding:8px 6px; border-bottom:2px solid var(--acce
 td { padding:8px 6px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
 td:first-child { text-align:center; }
 .note { margin-top:14px; }
+/* 통계 차트: 전체화면, 터치하면 닫힘 */
+#stats { display:none; position:fixed; inset:0; z-index:100; overflow:auto; background:#f2f2f2; color:#222; padding:20px 16px calc(40px + env(safe-area-inset-bottom, 0px)); cursor:pointer; }
+#stats.on { display:block; }
+.st-wrap { max-width:560px; margin:0 auto; }
+.st-hint { text-align:center; color:#777; font-size:14px; margin:0 0 14px; }
+.st-title { font-size:26px; font-weight:800; line-height:1.25; margin:18px 0 4px; }
+.st-title b { color:#2F5D50; }
+.st-sub { color:#777; font-size:14px; margin:0 0 10px; }
+.donut { display:block; width:min(80vw,320px); height:auto; margin:0 auto 10px; }
+.legend { display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; margin:8px 0 28px; font-size:15px; }
+.legend i { display:inline-block; width:16px; height:16px; border-radius:5px; margin-right:8px; vertical-align:-3px; }
+.cols { display:flex; align-items:flex-end; gap:6px; height:250px; padding-top:20px; border-bottom:1px solid #bbb; background:linear-gradient(to top,#d9d9d9 1px,transparent 1px) 0 0/100% 20%; }
+.col { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; }
+.col .v { font-size:12px; font-weight:800; margin-bottom:4px; white-space:nowrap; }
+.pill { width:100%; max-width:42px; border-radius:999px; }
+.pill.dk { background:#2F5D50; }
+.pill.lt { background:#7DBB6E; }
+.cats { display:flex; gap:6px; margin-top:6px; }
+.cat { flex:1; min-width:0; text-align:center; font-size:12px; line-height:1.3; }
+@media (prefers-color-scheme: dark) {
+  #stats { background:#1c1c1e; color:#eee; }
+  .st-title b { color:#7DBB6E; }
+  .cols { border-bottom-color:#555; background:linear-gradient(to top,#3a3a3c 1px,transparent 1px) 0 0/100% 20%; }
+}
+.ck { text-align:center; font-size:46px; font-weight:900; line-height:1; color:#1B7F3B; }
+@media (prefers-color-scheme: dark) { .ck { color:#5CD68A; } }
 </style>
 </head>
 <body>
@@ -99,6 +125,7 @@ td:first-child { text-align:center; }
 <div class="bar">
   <button class="rec" onclick="exportXlsx(this)">엑셀 양식(.xlsx)으로 내보내기</button>
   <button onclick="exportCsv()">CSV</button>
+  <button onclick="openStats()">통계 차트</button>
 </div>
 <div id="expMsg" class="muted" role="status"></div>
 <div id="logList"></div>
@@ -110,6 +137,7 @@ td:first-child { text-align:center; }
 <div class="wrap"><table id="monTbl"></table></div>
 <div class="muted note">기록은 이 폰의 브라우저에만 저장돼요. 브라우저 데이터를 지우면 사라지니 가끔 내보내 두세요.</div>
 </main>
+<div id="stats" role="dialog" aria-modal="true" aria-label="통계 차트" onclick="closeStats()"></div>
 
 <script>
 var API = 'https://script.google.com/macros/s/AKfycbzbK5rRhLQFu_yTlWXWDpzjU88jwvpzpZnBbCaw3arq6hbgTwHQEFL-GjM9VtDIxLCW/exec';
@@ -173,6 +201,9 @@ function render() {
       (pr === '' || r.price === Number(pr));
   });
   VIEW = rows;
+  var cnt = {}, done = new Set();
+  getLog().forEach(function(x) { var k = x.date + '|' + x.pack + '|' + x.price + '|' + x.qty + '|' + x.corp; cnt[k] = (cnt[k] || 0) + 1; });
+  DATA.rows.forEach(function(r) { var k = DATA.date + '|' + r.pack + '|' + r.price + '|' + r.qty + '|' + r.corp; if (cnt[k] > 0) { cnt[k]--; done.add(r); } });
   st.textContent = fmtDate(DATA.date) + ' · ' + rows.length + '건 표시 / 전체 ' + DATA.rows.length + '건';
 
   // 조건을 입력하면 결과를 펼치고, 지우면 접는다 (직접 펼친 상태는 조건이 바뀔 때까지 유지)
@@ -203,7 +234,8 @@ function render() {
   document.getElementById('tbl').innerHTML = rows.length
     ? rows.map(function(r, i) {
         var sub = esc(r.corp) + (r.time ? ' · ' + esc(r.time) : '');
-        return '<div class="item' + (hitMode ? ' hit' : '') + '"><div class="who"><b>' + esc(r.pack) +
+        return '<div class="item' + (hitMode ? ' hit' : '') + '">' + (done.has(r) ? '<span class="ck" role="img" aria-label="기록함">✓</span>' : '<span></span>') +
+          '<div class="who"><b>' + esc(r.pack) +
           '</b><span class="muted">' + sub + '</span></div>' +
           '<div class="nums"><b>' + num(r.price) + '</b>원<span class="muted"> × ' + num(r.qty) + '</span></div>' +
           '<button class="rec" onclick="record(' + i + ',this)">기록</button></div>';
@@ -272,15 +304,15 @@ function record(i, btn) {
     document.getElementById('status').textContent = '저장 실패: ' + e.message;
     return;
   }
-  btn.disabled = true;
-  btn.textContent = '기록됨 ✓';
   renderLog();
+  render();
 }
 
 function delRecord(id) {
   if (!confirm('이 기록을 삭제할까요?')) return;
   localStorage.setItem(LOG_KEY, JSON.stringify(getLog().filter(function(x) { return x.id !== id; })));
   renderLog();
+  render();
 }
 
 // 경매일의 연-월별(또는 일별) 건수·수량·출하금액, 평균 공판가(수량 가중평균)
@@ -409,7 +441,7 @@ function fillWorkbook(zip, log) {
       var v = [dashDate(g.date), g.pack, g.max, g.min, g.avg, g.price, g.qty, g.price * g.qty, g.corp];
       for (var c = 0; c < 9; c++) d = setCell(d, cols[c] + r, v[c]);
     });
-    if (log.length) s = setCell(s, 'A9', dashDate(log[0].date).slice(0, 7));
+    if (log.length) { var d0 = String(log[0].date); s = setCell(s, 'A9', Date.UTC(+d0.slice(0, 4), +d0.slice(4, 6) - 1, 1) / 86400000 + 25569); }  // 요약 첫 달: 엑셀 날짜(1일)
     var extra = [];
     log.forEach(function(g) { if (TPL_PACKS.indexOf(g.pack) < 0 && extra.indexOf(g.pack) < 0) extra.push(g.pack); });
     extra.slice(0, 5).forEach(function(nm, i) { p = setCell(p, 'A' + (TPL_EXTRA_FIRST + i), nm); });
@@ -453,8 +485,71 @@ function exportXlsx(btn) {
     .then(function() { btn.disabled = false; });
 }
 
+// ===== 통계 차트: 항목별 출하 수량 비율(도넛)·출하금액(알약 막대). 열 때 전체화면, 아무 데나 터치하면 닫힌다 =====
+var ST_COLORS = ['#1F4D3F', '#2F5D50', '#3F7A67', '#4F8F7A', '#C0622D', '#D9803F', '#A04A1D', '#7A7A7A'];
+
+function statData() {
+  var m = {}, order = [];
+  sortedLog(true).forEach(function(x) {
+    var k = TPL_PACKS.indexOf(x.pack) < 0 ? '기타' : x.pack;   // 양식에 없는 품목은 기타로 묶는다
+    if (!m[k]) { m[k] = { name: k, qty: 0, amt: 0 }; order.push(k); }
+    m[k].qty += x.qty; m[k].amt += x.price * x.qty;
+  });
+  order.sort(function(a, b) {
+    var i = TPL_PACKS.indexOf(a), j = TPL_PACKS.indexOf(b);
+    return (i < 0 ? 99 : i) - (j < 0 ? 99 : j);
+  });
+  return order.map(function(k) { return m[k]; });
+}
+function man(a) { return a >= 10000 ? (Math.round(a / 1000) / 10) + '만' : num(a); }
+
+function donutSvg(d, total) {
+  var C = 2 * Math.PI * 70, off = 0, segs = '', labs = '';
+  d.forEach(function(x, i) {
+    var len = C * x.qty / total;
+    segs += '<circle cx="100" cy="100" r="70" fill="none" stroke="' + ST_COLORS[i % ST_COLORS.length] + '" stroke-width="40" stroke-dasharray="' +
+      len + ' ' + (C - len) + '" stroke-dashoffset="' + (-off) + '" transform="rotate(-90 100 100)"/>';
+    var mid = (off + len / 2) / C * 2 * Math.PI - Math.PI / 2;
+    if (x.qty / total >= 0.04) {
+      labs += '<text x="' + (100 + 70 * Math.cos(mid)) + '" y="' + (100 + 70 * Math.sin(mid)) +
+        '" fill="#fff" font-size="13" font-weight="800" text-anchor="middle" dominant-baseline="central">' + Math.round(x.qty / total * 100) + '%</text>';
+    }
+    off += len;
+  });
+  return '<svg class="donut" viewBox="0 0 200 200" role="img" aria-label="항목별 출하 수량 비율">' + segs + labs +
+    '<text x="100" y="96" font-size="24" font-weight="800" text-anchor="middle" fill="currentColor">' + num(total) + '</text>' +
+    '<text x="100" y="118" font-size="12" text-anchor="middle" fill="currentColor">총 수량</text></svg>';
+}
+
+function barsHtml(d) {
+  var max = Math.max.apply(null, d.map(function(x) { return x.amt; })) || 1;
+  var cols = d.map(function(x, i) {
+    return '<div class="col"><span class="v">' + man(x.amt) + '</span><div class="pill ' + (i % 2 ? 'lt' : 'dk') +
+      '" style="height:' + Math.max(8, Math.round(x.amt / max * 190)) + 'px"></div></div>';
+  }).join('');
+  var cats = d.map(function(x) { return '<div class="cat">' + esc(x.name).replace(' ', '<br>') + '</div>'; }).join('');
+  return '<div class="cols">' + cols + '</div><div class="cats">' + cats + '</div>';
+}
+
+function openStats() {
+  var d = statData(), total = d.reduce(function(s, x) { return s + x.qty; }, 0);
+  if (!total) { document.getElementById('expMsg').textContent = '기록이 없어서 통계를 만들 수 없어요.'; return; }
+  var legend = d.map(function(x, i) {
+    return '<div><i style="background:' + ST_COLORS[i % ST_COLORS.length] + '"></i>' + esc(x.name) + '</div>';
+  }).join('');
+  document.getElementById('stats').innerHTML = '<div class="st-wrap"><p class="st-hint">화면을 터치하면 닫혀요</p>' +
+    '<div class="st-title">항목별<br><b>출하 수량 비율</b></div>' + donutSvg(d, total) + '<div class="legend">' + legend + '</div>' +
+    '<div class="st-title">항목별<br><b>출하 금액</b></div><p class="st-sub">단위: 원 (만 = 만원)</p>' + barsHtml(d) + '</div>';
+  var el = document.getElementById('stats');
+  el.classList.add('on');
+  el.scrollTop = 0;
+}
+function closeStats() { document.getElementById('stats').classList.remove('on'); }
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeStats(); });
+
 renderLog();
 load('');
+if (getLog().length) openStats();   // 기록이 있으면 열 때 통계를 전체화면으로
 </script>
 </body>
 </html>
