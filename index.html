@@ -40,6 +40,8 @@ summary { min-height:48px; display:flex; align-items:center; padding:0 14px; bor
 details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .list { border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; }
 .item { display:grid; grid-template-columns:42px 1fr auto; grid-template-areas:"ck who rec" "ck nums rec"; column-gap:8px; row-gap:2px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); }
+.item.done { background:#f4a3a8; }
+@media (prefers-color-scheme: dark) { .item.done { background:#6e2a33; } }
 .item.nock { grid-template-columns:1fr auto; grid-template-areas:"who rec" "nums rec"; }
 .item .ck { grid-area:ck; } .item .who { grid-area:who; } .item .nums { grid-area:nums; text-align:left; } .item .rec { grid-area:rec; }
 .item:last-child { border-bottom:0; }
@@ -132,6 +134,7 @@ td:first-child { text-align:center; }
   <button onclick="document.getElementById('imp').click()">엑셀 불러오기</button>
   <input id="imp" type="file" accept=".xlsx,.csv,text/csv" hidden onchange="importFile(this)">
 </div>
+<div class="muted">기록은 지우지 말고 쌓아 두세요. 내보내기는 이 폰에 남은 전체 기간의 기록을 새 파일로 만듭니다. 기록을 지우면 다음 파일에도 빠집니다.</div>
 <div id="expMsg" class="muted" role="status"></div>
 <div id="logList"></div>
 
@@ -239,7 +242,7 @@ function render() {
   document.getElementById('tbl').innerHTML = rows.length
     ? rows.map(function(r, i) {
         var sub = esc(r.corp) + (r.time ? ' · ' + esc(r.time) : '');
-        return '<div class="item' + (hitMode ? ' hit' : '') + (done.size ? '' : ' nock') + '">' + (done.has(r) ? '<span class="ck" role="img" aria-label="기록함">✓</span>' : done.size ? '<span class="ck"></span>' : '') +
+        return '<div class="item' + (hitMode ? ' hit' : '') + (done.has(r) ? ' done' : '') + (done.size ? '' : ' nock') + '">' + (done.has(r) ? '<span class="ck" role="img" aria-label="기록함">✓</span>' : done.size ? '<span class="ck"></span>' : '') +
           '<div class="who"><b>' + esc(r.pack) +
           '</b><span class="muted">' + sub + '</span></div>' +
           '<div class="nums"><b>' + num(r.price) + '</b>원<span class="muted"> × ' + num(r.qty) + '</span></div>' +
@@ -365,6 +368,12 @@ function renderLog() {
     return '<details class="logday"' + (open ? ' open' : '') + '><summary onclick="LOG_OPEN[\'' + d + '\'] = !this.parentNode.open"><b>' + dashDate(d) + '</b>&nbsp;· ' +
       g.n + '건 · 수량 ' + num(g.qty) + ' · ' + num(g.amt) + '원</summary><div class="logbody">' + g.html + '</div></details>';
   }).join('');
+  // 최근 7일은 날짜별 제목으로, 그보다 오래된 날은 한 덩어리로 접어 둔다
+  if (order.length > 7) {
+    var parts = html.split('</details>'), recent = parts.slice(0, 7).join('</details>') + '</details>', old = parts.slice(7, order.length).join('</details>') + '</details>';
+    var oldN = 0; order.slice(7).forEach(function(d) { oldN += days[d].n; });
+    html = recent + '<details class="logold"' + (LOG_OPEN.old ? ' open' : '') + '><summary onclick="LOG_OPEN.old = !this.parentNode.open">지난 기록 ' + (order.length - 7) + '일 · ' + oldN + '건 (접기/펼치기)</summary><div class="logbody">' + old + '</div></details>';
+  }
   document.getElementById('logList').innerHTML = html;
   document.getElementById('logSum').textContent = log.length
     ? log.length + '건 · 총 수량 ' + num(qty) + ' · 출하금액 합계 ' + num(amt) + '원'
