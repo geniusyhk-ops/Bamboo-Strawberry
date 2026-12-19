@@ -39,7 +39,9 @@ details { margin-bottom:12px; }
 summary { min-height:48px; display:flex; align-items:center; padding:0 14px; border:1px solid var(--line); border-radius:12px; font-weight:700; cursor:pointer; background:var(--card); }
 details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radius:0; }
 .list { border:1px solid var(--line); border-top:0; border-radius:0 0 12px 12px; }
-.item { display:grid; grid-template-columns:48px 1fr auto auto; gap:12px; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); }
+.item { display:grid; grid-template-columns:42px 1fr auto; grid-template-areas:"ck who rec" "ck nums rec"; column-gap:8px; row-gap:2px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--line); }
+.item.nock { grid-template-columns:1fr auto; grid-template-areas:"who rec" "nums rec"; }
+.item .ck { grid-area:ck; } .item .who { grid-area:who; } .item .nums { grid-area:nums; text-align:left; } .item .rec { grid-area:rec; }
 .item:last-child { border-bottom:0; }
 .item.hit { background:var(--hit); border-left:5px solid var(--accent-d); }
 .who b, .nums b { font-size:17px; }
@@ -91,7 +93,7 @@ td:first-child { text-align:center; }
   .cols { border-bottom-color:#555; background:linear-gradient(to top,#3a3a3c 1px,transparent 1px) 0 0/100% 20%; }
 }
 .logbody { padding-top:8px; }
-.ck { text-align:center; font-size:46px; font-weight:900; line-height:1; color:#1B7F3B; }
+.ck { text-align:center; font-size:40px; font-weight:900; line-height:1; color:#1B7F3B; }
 @media (prefers-color-scheme: dark) { .ck { color:#5CD68A; } }
 </style>
 </head>
@@ -237,7 +239,7 @@ function render() {
   document.getElementById('tbl').innerHTML = rows.length
     ? rows.map(function(r, i) {
         var sub = esc(r.corp) + (r.time ? ' · ' + esc(r.time) : '');
-        return '<div class="item' + (hitMode ? ' hit' : '') + '">' + (done.has(r) ? '<span class="ck" role="img" aria-label="기록함">✓</span>' : '<span></span>') +
+        return '<div class="item' + (hitMode ? ' hit' : '') + (done.size ? '' : ' nock') + '">' + (done.has(r) ? '<span class="ck" role="img" aria-label="기록함">✓</span>' : done.size ? '<span class="ck"></span>' : '') +
           '<div class="who"><b>' + esc(r.pack) +
           '</b><span class="muted">' + sub + '</span></div>' +
           '<div class="nums"><b>' + num(r.price) + '</b>원<span class="muted"> × ' + num(r.qty) + '</span></div>' +
@@ -501,7 +503,7 @@ function exportXlsx(btn) {
 }
 
 // ===== 통계 차트: 항목별 출하 수량 비율(도넛)·출하금액(알약 막대). 열 때 전체화면, 아무 데나 터치하면 닫힌다 =====
-var ST_COLORS = ['#1F4D3F', '#2F5D50', '#3F7A67', '#4F8F7A', '#C0622D', '#D9803F', '#A04A1D', '#7A7A7A'];
+var ST_COLORS = ['#2E7D32', '#F9A825', '#8D6E63', '#1565C0', '#E53935', '#8E24AA', '#00ACC1', '#757575'];   // 서로 확 다른 색 (초록·노랑·갈색·파랑·빨강·보라·청록·회색)
 
 function statData() {
   var m = {}, order = [];
