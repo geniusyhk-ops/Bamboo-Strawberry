@@ -55,7 +55,7 @@ details[open] > summary { border-bottom-left-radius:0; border-bottom-right-radiu
 .card b { display:block; font-size:17px; }
 
 /* 내 출하 내역 */
-.bar { display:flex; gap:8px; margin-bottom:10px; }
+.bar { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
 .bar .rec { flex:1; }
 .log-item { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:10px 14px; border:1px solid var(--line); border-radius:12px; margin-bottom:8px; background:var(--card); }
 .log-item b { font-size:16px; }
@@ -126,6 +126,8 @@ td:first-child { text-align:center; }
   <button class="rec" onclick="exportXlsx(this)">엑셀 양식(.xlsx)으로 내보내기</button>
   <button onclick="exportCsv()">CSV</button>
   <button onclick="openStats()">통계 차트</button>
+  <button onclick="document.getElementById('imp').click()">엑셀 불러오기</button>
+  <input id="imp" type="file" accept=".xlsx,.csv,text/csv" hidden onchange="importFile(this)">
 </div>
 <div id="expMsg" class="muted" role="status"></div>
 <div id="logList"></div>
@@ -546,6 +548,102 @@ function openStats() {
 }
 function closeStats() { document.getElementById('stats').classList.remove('on'); }
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeStats(); });
+
+// ===== 엑셀(.xlsx)·CSV 불러오기: 내보낸 파일의 출하 줄을 이 폰의 기록에 합친다. 이미 있는 같은 줄은 건너뛴다 =====
+function ymd(v) {
+  if (/^\d+(\.\d+)?$/.test(String(v).trim())) {            // 엑셀 날짜 번호
+    var n = Number(v);
+    return n < 40000 ? null : new Date(Math.round((n - 25569) * 86400000)).toISOString().slice(0, 10).replace(/-/g, '');
+  }
+  var m = /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/.exec(String(v).trim());
+  return m ? m[1] + ('0' + m[2]).slice(-2) + ('0' + m[3]).slice(-2) : null;
+}
+
+// xlsx 의 "데이터" 탭을 줄(배열)로 읽는다. 엑셀로 다시 저장한 파일(공유 문자열·상대 경로)도 읽는다
+function rowsFromXlsx(file) {
+  var dp = new DOMParser(), zipRef;
+  function xml(path) { return zipRef.file(path).async('string').then(function(t) { return dp.parseFromString(t, 'text/xml'); }); }
+  return loadJsZip().then(function() { return window.JSZip.loadAsync(file); }).then(function(zip) {
+    zipRef = zip;
+    return Promise.all([xml('xl/workbook.xml'), xml('xl/_rels/workbook.xml.rels')]);
+  }).then(function(x) {
+    var rid = null, target = null;
+    Array.prototype.forEach.call(x[0].getElementsByTagName('sheet'), function(sh) { if (sh.getAttribute('name') === '데이터') rid = sh.getAttribute('r:id'); });
+    Array.prototype.forEach.call(x[1].getElementsByTagName('Relationship'), function(r) { if (r.getAttribute('Id') === rid) target = r.getAttribute('Target'); });
+    if (!target) throw new Error('"데이터" 탭이 없어요. 이 페이지에서 내보낸 파일이 맞나요?');
+    target = target.replace(/^\//, '');
+    if (!zipRef.file(target)) target = 'xl/' + target;
+    var ss = zipRef.file('xl/sharedStrings.xml');
+    return Promise.all([xml(target), ss ? xml('xl/sharedStrings.xml') : Promise.resolve(null)]);
+  }).then(function(x) {
+    var strs = [], out = [];
+    if (x[1]) Array.prototype.forEach.call(x[1].getElementsByTagName('si'), function(si) { strs.push(si.textContent); });
+    Array.prototype.forEach.call(x[0].getElementsByTagName('row'), function(row) {
+      var r = [];
+      Array.prototype.forEach.call(row.getElementsByTagName('c'), function(c) {
+        var col = c.getAttribute('r').replace(/\d+/g, '').charCodeAt(0) - 65;   // A~I
+        var t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], is = c.getElementsByTagName('is')[0];
+        r[col] = t === 's' && v ? strs[+v.textContent] : is ? is.textContent : v ? v.textContent : '';
+      });
+      out.push(r);
+    });
+    return out;
+  });
+}
+
+function rowsFromCsv(text) {
+  text = text.replace(/^\uFEFF/, '');
+  var rows = [], row = [], cell = '', q = false;
+  for (var i = 0; i < text.length; i++) {
+    var ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === ',') { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+// 줄 → 기록. 날짜·포장·단가·수량이 맞는 줄만 (CSV 아래쪽 일별·월별 합계 줄은 단가·수량 칸이 없어 빠진다)
+function toEntries(rows) {
+  var out = [];
+  rows.forEach(function(r) {
+    var d = ymd(r[0] === undefined ? '' : r[0]), price = Number(r[5]), qty = Number(r[6]);
+    if (!d || !r[1] || !(price > 0) || !(qty > 0)) return;
+    out.push({ date: d, pack: String(r[1]).trim(), max: Number(r[2]) || 0, min: Number(r[3]) || 0, avg: Number(r[4]) || 0,
+               price: price, qty: qty, corp: String(r[8] || '') });
+  });
+  return out;
+}
+function logKey(x) { return x.date + '|' + x.pack + '|' + x.price + '|' + x.qty + '|' + x.corp; }
+
+function importFile(input) {
+  var f = input.files[0], msg = document.getElementById('expMsg');
+  if (!f) return;
+  msg.textContent = '불러오는 중...';
+  (/\.xlsx$/i.test(f.name) ? rowsFromXlsx(f) : f.text().then(rowsFromCsv)).then(function(rows) {
+    var ents = toEntries(rows);
+    if (!ents.length) throw new Error('불러올 출하 줄을 찾지 못했어요. 이 페이지에서 내보낸 파일이 맞나요?');
+    var log = getLog(), tiered = tierLog(log), seen = {}, seenRaw = {}, added = 0, skip = 0, id = Date.now();
+    log.forEach(function(x, i) {
+      seenRaw[logKey(x)] = (seenRaw[logKey(x)] || 0) + 1;
+      seen[logKey(tiered[i])] = (seen[logKey(tiered[i])] || 0) + 1;     // 내보낸 파일에는 나눈 등급 이름이 들어 있다
+    });
+    ents.forEach(function(e) {
+      var k = logKey(e);
+      if (seen[k] > 0) { seen[k]--; skip++; }
+      else if (seenRaw[k] > 0) { seenRaw[k]--; skip++; }
+      else { e.id = id++; log.push(e); added++; }
+    });
+    localStorage.setItem(LOG_KEY, JSON.stringify(log));
+    msg.textContent = added + '건 불러왔어요' + (skip ? ' (이미 있는 같은 기록 ' + skip + '건은 건너뜀)' : '') + '.';
+    renderLog();
+    render();
+  }).catch(function(e) { msg.textContent = '불러오기 실패: ' + e.message; })
+    .then(function() { input.value = ''; });
+}
 
 renderLog();
 load('');
