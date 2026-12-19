@@ -84,6 +84,10 @@ td:first-child { text-align:center; }
 #stats.on { display:block; }
 .st-wrap { max-width:560px; margin:0 auto; }
 .st-hint { text-align:center; color:#777; font-size:14px; margin:0 0 14px; }
+.st-total { text-align:center; margin:4px 0 8px; }
+.st-total span { display:block; font-size:16px; color:#777; font-weight:700; }
+.st-total b { font-size:44px; font-weight:900; color:#2F5D50; font-variant-numeric:tabular-nums; }
+.st-total em { font-style:normal; font-size:22px; font-weight:800; color:#2F5D50; margin-left:4px; }
 .st-title { font-size:26px; font-weight:800; line-height:1.25; margin:18px 0 4px; }
 .st-title b { color:#2F5D50; }
 .st-sub { color:#777; font-size:14px; margin:0 0 10px; }
@@ -101,6 +105,7 @@ td:first-child { text-align:center; }
 @media (prefers-color-scheme: dark) {
   #stats { background:#1c1c1e; color:#eee; }
   .st-title b { color:#7DBB6E; }
+  .st-total b, .st-total em { color:#7DBB6E; }
   .cols { border-bottom-color:#555; background:linear-gradient(to top,#3a3a3c 1px,transparent 1px) 0 0/100% 20%; }
 }
 .logbody { padding-top:8px; }
@@ -131,8 +136,6 @@ td:first-child { text-align:center; }
   <summary id="allSum">전체 내역 보기</summary>
   <div id="tbl" class="list"></div>
 </details>
-
-<div id="cards" class="cards"></div>
 
 <h2>내 출하 내역</h2>
 <div id="logSum" class="muted"></div>
@@ -209,7 +212,6 @@ function render() {
 
   if (!DATA.dates.length) {
     st.textContent = '저장된 데이터가 없습니다. 자동 실행 후 표시됩니다.';
-    document.getElementById('cards').innerHTML = '';
     document.getElementById('tbl').innerHTML = '';
     return;
   }
@@ -232,22 +234,6 @@ function render() {
   document.getElementById('allSum').textContent = active
     ? '내 조건에 맞는 ' + rows.length + '건'
     : '전체 내역 ' + rows.length + '건 보기';
-
-  var g = {}, order = [];
-  rows.forEach(function(r) {
-    if (!g[r.pack]) { g[r.pack] = { n: 0, qty: 0, wsum: 0, max: r.price, min: r.price }; order.push(r.pack); }
-    var x = g[r.pack];
-    x.n++; x.qty += r.qty; x.wsum += r.price * r.qty;
-    if (r.price > x.max) x.max = r.price;
-    if (r.price < x.min) x.min = r.price;
-  });
-  document.getElementById('cards').innerHTML = order.map(function(p) {
-    var x = g[p];
-    var avg = x.qty ? Math.round(x.wsum / x.qty) : 0;
-    return '<div class="card"><b>' + esc(p) + '</b>' + x.n + '건 · 수량 ' + num(x.qty) +
-      '<br>평균 ' + num(avg) + '원<br><span class="muted">최고 ' + num(x.max) +
-      ' / 최저 ' + num(x.min) + '</span></div>';
-  }).join('');
 
   document.getElementById('tbl').innerHTML = rows.length
     ? rows.map(function(r, i) {
@@ -577,12 +563,23 @@ function openStats() {
   var legend = d.map(function(x, i) {
     return '<div><i style="background:' + ST_COLORS[i % ST_COLORS.length] + '"></i>' + esc(x.name) + '</div>';
   }).join('');
+  var sum = d.reduce(function(a, x) { return a + x.amt; }, 0);
   document.getElementById('stats').innerHTML = '<div class="st-wrap"><p class="st-hint">화면을 터치하면 닫혀요</p>' +
+    '<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div>' +
     '<div class="st-title">항목별<br><b>출하 수량 비율</b></div>' + donutSvg(d, total) + '<div class="legend">' + legend + '</div>' +
     '<div class="st-title">항목별<br><b>출하 금액</b></div><p class="st-sub">단위: 원 (만 = 만원)</p>' + barsHtml(d) + '</div>';
   var el = document.getElementById('stats');
   el.classList.add('on');
   el.scrollTop = 0;
+  // 총 출하금액 숫자가 0에서 올라가는 효과 (움직임 줄이기 설정이면 바로 최종값)
+  var out = document.getElementById('stSum'), t0 = null;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { out.textContent = num(sum); return; }
+  (function tick(t) {
+    if (t0 === null) t0 = t;
+    var p = Math.min((t - t0) / 1400, 1);
+    out.textContent = num(Math.round(sum * (1 - Math.pow(1 - p, 3))));
+    if (p < 1) requestAnimationFrame(tick);
+  })(performance.now());
 }
 function closeStats() { document.getElementById('stats').classList.remove('on'); }
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeStats(); });
