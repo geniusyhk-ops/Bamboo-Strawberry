@@ -651,6 +651,58 @@ function cmpSvg(days, corp, label, my, mkt, lo, hi) {
   return '<svg class="linesvg" style="max-height:25vh" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="내 공판가와 ' + label + ' 최고·최저가 비교">' + out + '</svg>';
 }
 
+// 담양군 전체(모든 청과) 그날 한 포장의 최고·최저·평균(수량 가중)
+function mstat(rows, pack) {
+  var mx = 0, mn = Infinity, q = 0, w = 0;
+  rows.forEach(function(r) { if (r.pack !== pack) return; q += r.qty; w += r.price * r.qty; if (r.price > mx) mx = r.price; if (r.price < mn) mn = r.price; });
+  return q ? { max: mx, min: mn, avg: Math.round(w / q) } : null;
+}
+
+// 막대 4개: (2kg 특 시장 범위 | 내 가격) (1kg 특 시장 범위 | 내 가격). 시장 막대는 최저~최고, 안의 굵은 선이 평균
+function bar4(date, rows, my) {
+  var items = CMP_ITEMS.map(function(it) {
+    var a = my[it.name] && my[it.name][date];
+    return { it: it, st: mstat(rows, it.mk), my: a ? a.s / a.q : null };
+  }).filter(function(x) { return x.st; });
+  if (!items.length) return null;
+  var W = 320, H = 260, L = 46, R = 12, T = 26, B = 44, vals = [];
+  items.forEach(function(x) { vals.push(x.st.max, x.st.min); if (x.my) vals.push(x.my); });
+  var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
+  var lo = Math.max(0, Math.floor((mn - (mx - mn) * 0.12) / 1000) * 1000), hi = Math.ceil(mx / 1000) * 1000;
+  if (hi === lo) hi = lo + 1000;
+  function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
+  var out = '', k;
+  for (k = 0; k <= 3; k++) {
+    var v = lo + (hi - lo) * k / 3, y = Y(v);
+    out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#8886" stroke-width="1"/><text x="' + (L - 5) + '" y="' + y + '" text-anchor="end" dominant-baseline="central">' + num(Math.round(v)) + '</text>';
+  }
+  var slot = (W - L - R) / items.length, bw = Math.min(40, slot * 0.36), tx = 'text-anchor="middle" style="font-size:10px;font-weight:700"';
+  items.forEach(function(x, i) {
+    var g = L + slot * i, c1 = g + slot * 0.27, c2 = g + slot * 0.73, col = x.it.color, st = x.st;
+    out += '<rect x="' + (c1 - bw / 2) + '" y="' + Y(st.max) + '" width="' + bw + '" height="' + Math.max(2, Y(st.min) - Y(st.max)) + '" rx="6" fill="' + col + '" fill-opacity=".22" stroke="' + col + '" stroke-width="1.5"/>';
+    out += '<text x="' + c1 + '" y="' + (Y(st.max) - 4) + '" ' + tx + '>' + num(st.max) + '</text>';
+    out += '<text x="' + c1 + '" y="' + (Y(st.min) + 12) + '" ' + tx + '>' + num(st.min) + '</text>';
+    if (x.my) out += '<line x1="' + (c1 + bw / 2) + '" x2="' + (c2 - bw / 2) + '" y1="' + Y(st.avg) + '" y2="' + Y(st.avg) + '" stroke="' + col + '" stroke-width="1.5" stroke-dasharray="4 3"/>';
+    out += '<line x1="' + (c1 - bw / 2) + '" x2="' + (c1 + bw / 2) + '" y1="' + Y(st.avg) + '" y2="' + Y(st.avg) + '" stroke="' + col + '" stroke-width="4" stroke-linecap="round"/>';
+    var ay = Y(st.avg);
+    if (ay - Y(st.max) > 16) out += '<text x="' + c1 + '" y="' + (ay - 5) + '" ' + tx + '>' + num(st.avg) + '</text>';
+    else if (Y(st.min) - ay > 18) out += '<text x="' + c1 + '" y="' + (ay + 14) + '" ' + tx + '>' + num(st.avg) + '</text>';
+    if (x.my) {
+      out += '<rect x="' + (c2 - bw / 2) + '" y="' + Y(x.my) + '" width="' + bw + '" height="' + (Y(lo) - Y(x.my)) + '" rx="6" fill="' + col + '"/>';
+      out += '<text x="' + c2 + '" y="' + (Y(x.my) - 4) + '" ' + tx + '>' + num(Math.round(x.my)) + '</text>';
+    } else out += '<text x="' + c2 + '" y="' + (Y(lo) - 8) + '" text-anchor="middle" style="font-size:10px">기록 없음</text>';
+    out += '<text x="' + c1 + '" y="' + (H - 22) + '" text-anchor="middle" style="font-size:10px">시장</text><text x="' + c2 + '" y="' + (H - 22) + '" text-anchor="middle" style="font-size:10px">내 가격</text>';
+    out += '<text x="' + (g + slot / 2) + '" y="' + (H - 6) + '" text-anchor="middle" style="font-size:13px;font-weight:800">' + x.it.name + '</text>';
+  });
+  var sum = items.map(function(x) {
+    if (!x.my) return '';
+    var d = Math.round(x.my) - x.st.avg;
+    return '<div><i style="display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;background:' + x.it.color + '"></i><b>' + x.it.name + '</b> 평균 ' + num(x.st.avg) + '원 대비 내 가격 <b>' + (d >= 0 ? '+' : '−') + num(Math.abs(d)) + '원</b></div>';
+  }).join('');
+  return '<svg class="linesvg" style="max-height:44vh" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="담양군 최고·평균·최저가와 내 가격 비교">' + out + '</svg>' +
+    '<div style="font-size:16px;line-height:1.7;margin-top:6px">' + sum + '</div>';
+}
+
 function openStats() {
   var d = statData(), total = d.reduce(function(s, x) { return s + x.qty; }, 0), msg = document.getElementById('stMsg');
   if (!total) { msg.textContent = '기록이 없어서 통계를 만들 수 없어요.'; return; }
@@ -684,12 +736,14 @@ function showStats(d, total, mkt) {
     if (svgs) cmpSlides = slide('<div class="st-title" style="margin-top:0;font-size:22px">내 공판가 vs <b>최고·최저가</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 · 옅은 띠 = 그날 최저~최고가</p>' + svgs +
       '<div class="llegend" style="margin-top:2px">' + CMP_ITEMS.map(function(it) { return '<span><i style="' + sw + it.color + '"></i>내 ' + it.name + '</span>'; }).join('') + '</div>');
   }
+  var barSlide = '', bd = cdays[cdays.length - 1], bsvg = bd && mkt[bd] ? bar4(bd, mkt[bd], my) : null;
+  if (bsvg) barSlide = slide('<div class="st-title" style="margin-top:0;font-size:22px">담양군 시세 vs <b>내 가격</b></div><p class="st-sub">' + fmtDate(bd) + ' · 막대 = 최저~최고, 굵은 선 = 평균 · 단위: 원 · 눈금은 0원부터가 아님</p>' + bsvg);
   function slide(inner, last) { return '<section class="st-slide"><div class="st-wrap">' + inner + (last ? '' : '<p class="st-next">↑ 위로 밀면 다음 차트</p>') + '</div></section>'; }
   document.getElementById('stats').innerHTML =
     slide('<p class="st-hint">화면을 터치하면 닫혀요</p><div class="st-title">항목별<br><b>출하 수량 비율</b></div>' + donutSvg(d, total) + '<div class="legend">' + legend + '</div>') +
     slide('<div class="st-title">항목별<br><b>출하 금액</b></div><p class="st-sub">단위: 원 (만 = 만원)</p>' + barsHtml(d)) +
     slide('<div class="st-title">일별<br><b>출하 금액</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 (만 = 만원)</p>' + dayBars) +
-    cmpSlides +
+    cmpSlides + barSlide +
     slide('<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div>', true);
   var el = document.getElementById('stats');
   el.classList.add('on');
