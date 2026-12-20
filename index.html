@@ -85,7 +85,7 @@ td:first-child { text-align:center; }
 .st-slide { height:100vh; height:100dvh; scroll-snap-align:start; scroll-snap-stop:always; display:flex; flex-direction:column; justify-content:center; padding:16px 16px calc(28px + env(safe-area-inset-bottom, 0px)); overflow:hidden; }
 .st-next { text-align:center; color:#777; font-size:14px; margin-top:10px; }
 .linesvg { display:block; width:100%; height:auto; max-height:46vh; }
-.linesvg text { fill:currentColor; font-size:10px; }
+.linesvg text { fill:currentColor; font-size:12.5px; }
 .llegend { display:flex; justify-content:center; gap:18px; font-size:17px; margin-top:8px; }
 #stats.on { display:block; }
 .st-wrap { max-width:680px; margin:0 auto; }
@@ -626,7 +626,7 @@ function band(rows, corp, pack) {
 }
 
 function cmpSvg(days, corp, label, my, mkt, lo, hi) {
-  var W = 320, H = 152, L = 46, R = 12, T = 10, B = 22;
+  var W = 320, H = 152, L = 50, R = 8, T = 12, B = 24;
   function X(i) { return days.length > 1 ? L + (W - L - R) * i / (days.length - 1) : (L + W - R) / 2; }
   function Y(v) { return T + (H - T - B) * (1 - (v - lo) / (hi - lo)); }
   var out = '<text x="' + (L + W - R) / 2 + '" y="' + (T + 2) + '" text-anchor="middle" dominant-baseline="hanging" style="font-size:60px;font-weight:900;opacity:.2">' + label + '</text>', k;
@@ -665,7 +665,7 @@ function bar4(date, rows, my) {
     return { it: it, st: mstat(rows, it.mk), my: a ? a.s / a.q : null };
   }).filter(function(x) { return x.st; });
   if (!items.length) return null;
-  var W = 320, H = 260, L = 46, R = 12, T = 26, B = 44, vals = [];
+  var W = 320, H = 260, L = 50, R = 8, T = 28, B = 46, vals = [];
   items.forEach(function(x) { vals.push(x.st.max, x.st.min); if (x.my) vals.push(x.my); });
   var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals);
   var lo = Math.max(0, Math.floor((mn - (mx - mn) * 0.12) / 1000) * 1000), hi = Math.ceil(mx / 1000) * 1000;
@@ -676,7 +676,7 @@ function bar4(date, rows, my) {
     var v = lo + (hi - lo) * k / 3, y = Y(v);
     out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#8886" stroke-width="1"/><text x="' + (L - 5) + '" y="' + y + '" text-anchor="end" dominant-baseline="central">' + num(Math.round(v)) + '</text>';
   }
-  var slot = (W - L - R) / items.length, bw = Math.min(40, slot * 0.36), tx = 'text-anchor="middle" style="font-size:10px;font-weight:700"';
+  var slot = (W - L - R) / items.length, bw = Math.min(40, slot * 0.36), tx = 'text-anchor="middle" style="font-size:12.5px;font-weight:800"';
   items.forEach(function(x, i) {
     var g = L + slot * i, c1 = g + slot * 0.27, c2 = g + slot * 0.73, col = x.it.color, st = x.st;
     out += '<rect x="' + (c1 - bw / 2) + '" y="' + Y(st.max) + '" width="' + bw + '" height="' + Math.max(2, Y(st.min) - Y(st.max)) + '" rx="6" fill="' + col + '" fill-opacity=".22" stroke="' + col + '" stroke-width="1.5"/>';
@@ -690,9 +690,9 @@ function bar4(date, rows, my) {
     if (x.my) {
       out += '<rect x="' + (c2 - bw / 2) + '" y="' + Y(x.my) + '" width="' + bw + '" height="' + (Y(lo) - Y(x.my)) + '" rx="6" fill="' + col + '"/>';
       out += '<text x="' + c2 + '" y="' + (Y(x.my) - 4) + '" ' + tx + '>' + num(Math.round(x.my)) + '</text>';
-    } else out += '<text x="' + c2 + '" y="' + (Y(lo) - 8) + '" text-anchor="middle" style="font-size:10px">기록 없음</text>';
-    out += '<text x="' + c1 + '" y="' + (H - 22) + '" text-anchor="middle" style="font-size:10px">시장</text><text x="' + c2 + '" y="' + (H - 22) + '" text-anchor="middle" style="font-size:10px">내 가격</text>';
-    out += '<text x="' + (g + slot / 2) + '" y="' + (H - 6) + '" text-anchor="middle" style="font-size:13px;font-weight:800">' + x.it.name + '</text>';
+    } else out += '<text x="' + c2 + '" y="' + (Y(lo) - 8) + '" text-anchor="middle" style="font-size:11.5px">기록 없음</text>';
+    out += '<text x="' + c1 + '" y="' + (H - 22) + '" text-anchor="middle" style="font-size:11.5px">시장</text><text x="' + c2 + '" y="' + (H - 22) + '" text-anchor="middle" style="font-size:11.5px">내 가격</text>';
+    out += '<text x="' + (g + slot / 2) + '" y="' + (H - 6) + '" text-anchor="middle" style="font-size:15px;font-weight:800">' + x.it.name + '</text>';
   });
   var sum = items.map(function(x) {
     if (!x.my) return '';
