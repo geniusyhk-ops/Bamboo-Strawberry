@@ -55,6 +55,7 @@ button { cursor:pointer; }
 .nbar.lt { background:#7DBB6E; }
 .ndot { position:absolute; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; background:#2F5D50; border:2px solid #fff; box-sizing:border-box; }
 .chip { padding:8px 12px; margin:2px 4px 2px 0; border-radius:999px; border:1px solid #8886; background:transparent; color:inherit; font-size:15px; font-weight:700; }
+.chip { -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
 .chip.on { background:#2F5D50; color:#fff; border-color:#2F5D50; }
 #finderBox .finder { border:0; padding:8px 0 0; margin:0; background:none; }
 #smsText { min-height:150px; font-size:18px; line-height:1.5; }
@@ -123,7 +124,9 @@ td:first-child { text-align:center; }
 .st-next { text-align:center; color:var(--muted); font-size:14px; margin-top:10px; }
 .linesvg { display:block; width:100%; height:auto; max-height:46vh; }
 .linesvg text { fill:currentColor; font-size:12.5px; }
-.llegend { display:flex; justify-content:center; gap:18px; font-size:17px; margin-top:8px; }
+.llegend { display:flex; justify-content:center; flex-wrap:wrap; gap:6px 14px; font-size:17px; margin-top:8px; }
+.llegend span { white-space:nowrap; }
+.nlg { font-size:15px; }
 #stats.on { display:block; }
 html.st-open, html.st-open body { background:var(--bg); overflow:hidden; }
 .st-wrap { max-width:680px; margin:0 auto; }
@@ -637,28 +640,81 @@ function natAgg() {
   return { date: d, agg: agg, list: NAT_V.filter(function(v) { return agg[v]; }) };
 }
 function natChips() {
-  function chip(k, v, label) { return '<button class="chip' + (NATSEL[k] === v ? ' on' : '') + '" onclick="event.stopPropagation();natPick(\'' + k + '\',\'' + v + '\')">' + label + '</button>'; }
+  function chip(k, v, label) { return '<button class="chip" data-k="' + k + '" data-v="' + v + '" aria-pressed="false" onclick="event.stopPropagation();natPick(\'' + k + '\',\'' + v + '\')">' + label + '</button>'; }
   return '<div style="margin:4px 0 8px">' + chip('pack', '2kg 특(1등)', '2kg 특') + chip('pack', '1kg 특(1등)', '1kg 특') + chip('corp', '', '전체 법인') + chip('corp', '농협(공)', '가락공판장') + '</div>';
 }
-function natHtml(kind) {
-  var n = natAgg(), sub = '<p class="st-sub">' + fmtDate(n.date) + ' · ' + esc(NATSEL.pack) + ' · ' + (NATSEL.corp ? '가락공판장' : '전체 법인') + '</p>';
-  var title = kind === 'q' ? '전국 품종별<br><b>출하수량</b>' : '전국 품종별<br><b>최고·평균·최저가</b>';
-  if (!n.list.length) return '<div class="st-title" style="margin-top:0;font-size:24px">' + title + '</div>' + sub + natChips() + '<div class="muted">이 조건의 낙찰이 없어요.</div>';
-  var maxQty = 1, maxPrice = 1, h = '';
+// 슬라이드는 한 번만 만들고, 단추를 눌러도 지웠다 다시 만들지 않는다 (값만 바꿔서 화면이 깜빡이지 않게)
+function natBuild(kind) {
+  var title = kind === 'q' ? '전국 품종별<br><b>출하수량</b>' : kind === 'l' ? '전국 품종별<br><b>출하수량 추이</b>' : '전국 품종별<br><b>최고·평균·최저가</b>';
+  if (kind === 'l') return '<div class="st-title" style="margin-top:0;font-size:24px">' + title + '</div><p class="st-sub nsub"></p>' + natChips() + '<div class="nline"></div><div class="llegend nlg"></div><p class="st-sub nlnote"></p><div class="muted nempty" hidden></div>';
+  var rows = NAT_V.map(function(v) {
+    return kind === 'q'
+      ? '<div class="nrow" data-v="' + v + '"><div class="nl"><span>' + v + '</span><span class="nv"></span></div><div class="ntrack"><div class="nbar dk"></div></div></div>'
+      : '<div class="nrow" data-v="' + v + '"><div class="nl"><span>' + v + '</span><span class="nv"></span></div><div class="ntrack"><div class="nbar lt"></div><div class="ndot"></div></div><div class="muted nr"></div></div>';
+  }).join('');
+  return '<div class="st-title" style="margin-top:0;font-size:24px">' + title + '</div><p class="st-sub nsub"></p>' + natChips() +
+    rows + '<div class="muted nempty" hidden>이 조건의 낙찰이 없어요.</div>' + (kind === 'p' ? '<p class="st-sub">점 = 평균 · 막대 = 최저~최고 (원/박스)</p>' : '');
+}
+function natUpdate() {
+  var n = natAgg(), maxQty = 1, maxPrice = 1;
   n.list.forEach(function(v) { maxQty = Math.max(maxQty, n.agg[v].qty); maxPrice = Math.max(maxPrice, n.agg[v].max); });
-  n.list.forEach(function(v) {
-    var a = n.agg[v], avg = Math.round(a.amt / a.qty);
-    h += kind === 'q'
-      ? '<div class="nrow"><div class="nl"><span>' + v + '</span><span>' + num(a.qty) + '박스</span></div><div class="ntrack"><div class="nbar dk" style="width:' + (a.qty / maxQty * 100) + '%"></div></div></div>'
-      : '<div class="nrow"><div class="nl"><span>' + v + '</span><span>평균 ' + num(avg) + '</span></div><div class="ntrack"><div class="nbar lt" style="left:' + (a.min / maxPrice * 100) + '%;width:' + Math.max((a.max - a.min) / maxPrice * 100, 1) + '%"></div><div class="ndot" style="left:' + (avg / maxPrice * 100) + '%"></div></div><div class="muted">최저 ' + num(a.min) + ' · 최고 ' + num(a.max) + '</div></div>';
+  var sub = fmtDate(n.date) + ' · ' + NATSEL.pack + ' · ' + (NATSEL.corp ? '가락공판장' : '전체 법인');
+  ['natQ', 'natL', 'natP'].forEach(function(id) {
+    var box = document.getElementById(id);
+    if (!box) return;
+    box.querySelector('.nsub').textContent = sub;
+    box.querySelectorAll('.chip').forEach(function(c) { var on = NATSEL[c.getAttribute('data-k')] === c.getAttribute('data-v'); c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); });
+    if (id === 'natL') { natLine(box); return; }
+    box.querySelector('.nempty').hidden = n.list.length > 0;
+    box.querySelectorAll('.nrow').forEach(function(row) {
+      var a = n.agg[row.getAttribute('data-v')];
+      row.hidden = !a;
+      if (!a) return;
+      var avg = Math.round(a.amt / a.qty);
+      if (id === 'natQ') {
+        row.querySelector('.nv').textContent = num(a.qty) + '박스';
+        row.querySelector('.nbar').style.width = (a.qty / maxQty * 100) + '%';
+      } else {
+        row.querySelector('.nv').textContent = '평균 ' + num(avg);
+        var bar = row.querySelector('.nbar');
+        bar.style.left = (a.min / maxPrice * 100) + '%';
+        bar.style.width = Math.max((a.max - a.min) / maxPrice * 100, 1) + '%';
+        row.querySelector('.ndot').style.left = (avg / maxPrice * 100) + '%';
+        row.querySelector('.nr').textContent = '최저 ' + num(a.min) + ' · 최고 ' + num(a.max);
+      }
+    });
   });
-  return '<div class="st-title" style="margin-top:0;font-size:24px">' + title + '</div>' + sub + natChips() + h + (kind === 'p' ? '<p class="st-sub">점 = 평균 · 막대 = 최저~최고 (원/박스)</p>' : '');
 }
-function natPick(k, v) {
-  NATSEL[k] = v;
-  document.getElementById('natQ').innerHTML = natHtml('q');
-  document.getElementById('natP').innerHTML = natHtml('p');
+// 최근 15일(집계가 있는 날만) 품종별 출하수량 꺾은선. 칩(포장/등급·법인)을 따른다
+function natLine(box) {
+  var days = NAT.dates.slice(0, 15).reverse(), W = 320, H = 200, L = 46, R = 22, T = 12, B = 26, per = {}, mx = 1;
+  NAT_V.forEach(function(v) { per[v] = {}; });
+  NAT.rows.forEach(function(r) {
+    if (!per[r.variety] || days.indexOf(r.date) < 0 || r.pack !== NATSEL.pack || (NATSEL.corp && r.corp !== NATSEL.corp)) return;
+    per[r.variety][r.date] = (per[r.variety][r.date] || 0) + r.qty;
+  });
+  NAT_V.forEach(function(v) { days.forEach(function(d) { if (per[v][d] > mx) mx = per[v][d]; }); });
+  function X(i) { return days.length > 1 ? L + (W - L - R) * i / (days.length - 1) : (L + W - R) / 2; }
+  function Y(q) { return T + (H - T - B) * (1 - q / mx); }
+  var out = '', k, step = days.length > 8 ? 2 : 1;
+  for (k = 0; k <= 2; k++) { var y = Y(mx * k / 2); out += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y + '" y2="' + y + '" stroke="#8886" stroke-width="1"/><text x="' + (L - 5) + '" y="' + y + '" text-anchor="end" dominant-baseline="central">' + num(Math.round(mx * k / 2)) + '</text>'; }
+  days.forEach(function(d, i) { if (i % step === 0 || i === days.length - 1) out += '<text x="' + X(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + md(d) + '</text>'; });
+  var legend = '', any = false;
+  NAT_V.forEach(function(v, vi) {
+    var col = ST_COLORS[vi], pts = [], dots = '';
+    days.forEach(function(d, i) { if (per[v][d] > 0) { pts.push(X(i) + ',' + Y(per[v][d])); dots += '<circle cx="' + X(i) + '" cy="' + Y(per[v][d]) + '" r="3.5" fill="' + col + '"/>'; } });
+    if (!pts.length) return;
+    any = true;
+    if (pts.length > 1) out += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + col + '" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>';
+    out += dots;
+    legend += '<span><i style="display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;background:' + col + '"></i>' + v + '</span>';
+  });
+  box.querySelector('.nline').innerHTML = any ? '<svg class="linesvg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="최근 ' + days.length + '일 전국 품종별 출하수량 추이">' + out + '</svg>' : '';
+  box.querySelector('.nlg').innerHTML = legend;
+  box.querySelector('.nlnote').textContent = '단위: 박스 · 집계가 있는 최근 ' + days.length + '일' + (days.length < 15 ? ' (매일 쌓이는 중이라 아직 ' + days.length + '일치예요)' : '');
+  var em = box.querySelector('.nempty'); em.hidden = any; em.textContent = '이 조건의 낙찰이 없어요.';
 }
+function natPick(k, v) { NATSEL[k] = v; natUpdate(); }
 
 function csvCell(v) {
   var isText = typeof v === 'string';
@@ -1000,7 +1056,7 @@ function showStats(d, total, mkt) {
     if (svgs) cmpSlides = slide('<div class="st-title" style="margin-top:0;font-size:22px">내 공판가 vs <b>최고·최저가</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 · 옅은 띠 = 그날 최저~최고가</p>' + svgs +
       '<div class="llegend" style="margin-top:2px">' + CMP_ITEMS.map(function(it) { return '<span><i style="' + sw + it.color + '"></i>내 ' + it.name + '</span>'; }).join('') + '</div>');
   }
-  var natSlides = NAT ? slide('<div id="natQ">' + natHtml('q') + '</div>') + slide('<div id="natP">' + natHtml('p') + '</div>') : '';
+  var natSlides = NAT ? slide('<div id="natQ">' + natBuild('q') + '</div>') + slide('<div id="natL">' + natBuild('l') + '</div>') + slide('<div id="natP">' + natBuild('p') + '</div>') : '';
   var net = sortedLog().reduce(function(a, x) { return a + netOf(x); }, 0);
   var barSlide = '', bd = cdays[cdays.length - 1], bsvg = bd && mkt[bd] ? bar4(bd, mkt[bd], my) : null;
   if (bsvg) barSlide = slide('<div class="st-title" style="margin-top:0;font-size:22px">담양군 시세 vs <b>내 가격</b></div><p class="st-sub">' + fmtDate(bd) + ' · 막대 = 최저~최고 · 굵은 선 = 평균</p>' + bsvg);
@@ -1011,6 +1067,7 @@ function showStats(d, total, mkt) {
     slide('<div class="st-title">일별<br><b>출하 금액</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 (만 = 만원)</p>' + dayBars) +
     cmpSlides + barSlide + natSlides +
     slide('<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div><div class="st-total" style="margin-top:64px"><span>순수익 (수수료·운송료·포장재 제외)</span><b id="stNet">0</b><em>원</em></div>', true);
+  if (NAT) natUpdate();
   var el = document.getElementById('stats');
   el.classList.add('on');
   document.documentElement.classList.add('st-open');
