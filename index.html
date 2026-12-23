@@ -32,6 +32,24 @@ button { cursor:pointer; }
 .finder label { display:block; font-size:14px; color:var(--muted); font-weight:600; }
 .finder input { width:100%; height:56px; margin-top:4px; padding:0 12px; font-size:22px; font-weight:700; }
 .finder select { width:100%; margin-top:4px; }
+.pst { border:1px solid var(--line); border-radius:12px; padding:10px; margin:8px 0; background:var(--card); }
+.pst label.row { display:flex; gap:10px; align-items:center; font-weight:800; font-size:18px; }
+.pst label.row input { width:24px; height:24px; }
+.pst select { width:100%; height:46px; margin-top:6px; font-size:17px; }
+.pst .sub { font-size:14px; color:var(--muted); margin-top:8px; font-weight:600; }
+#smsText { width:100%; margin-top:8px; font-size:16px; padding:10px; box-sizing:border-box; }
+.nrow { margin:12px 0; }
+.nl { display:flex; justify-content:space-between; gap:8px; font-weight:800; font-size:16px; }
+.ntrack { position:relative; height:16px; background:rgba(127,127,127,.18); border-radius:999px; margin-top:6px; }
+.nbar { position:absolute; top:0; bottom:0; border-radius:999px; }
+.nbar.dk { background:#2F5D50; left:0; }
+.nbar.lt { background:#7DBB6E; }
+.ndot { position:absolute; top:50%; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; background:#2F5D50; border:2px solid #fff; box-sizing:border-box; }
+#natBox h3 { font-size:16px; margin:16px 0 4px; }
+#natBox label { display:block; font-size:14px; color:var(--muted); font-weight:600; margin-top:8px; }
+#natBox select { width:100%; margin-top:4px; }
+#costBox label { display:block; font-size:14px; color:var(--muted); font-weight:600; }
+#costBox input { width:100%; height:48px; margin-top:4px; padding:0 12px; font-size:20px; font-weight:700; }
 #status { margin-top:10px; }
 
 /* 결과 */
@@ -151,6 +169,35 @@ td:first-child { text-align:center; }
 
 <h2>내 출하 내역</h2>
 <div id="logSum" class="muted"></div>
+<details id="natBox" ontoggle="if (this.open) loadNat()">
+  <summary>🍓 전국 품종 시세 (출하수량 · 최고 · 평균 · 최저)</summary>
+  <label>경매일<select id="natDate" onchange="drawNat()"></select></label>
+  <label>법인<select id="natCorp" onchange="drawNat()"></select></label>
+  <label>포장/등급<select id="natPack" onchange="drawNat()"></select></label>
+  <div id="natMsg" class="muted" role="status"></div>
+  <div id="natOut"></div>
+</details>
+<details id="smsBox">
+  <summary>📩 정산 문자로 기록하기</summary>
+  <textarea id="smsText" rows="4" placeholder="정산 문자를 통째로 붙여넣으세요"></textarea>
+  <button class="rec wide" onclick="readSms()">문자 읽기</button>
+  <div id="smsMsg" class="muted" role="status"></div>
+  <div id="smsOut"></div>
+</details>
+<details id="costBox">
+  <summary>비용 설정 (순수익 계산)</summary>
+  <div class="fields" style="margin-top:8px">
+    <label>공판장 수수료 %<input id="cR1" type="number" inputmode="decimal" step="0.1" oninput="saveCost()"></label>
+    <label>농협 수수료 %<input id="cR2" type="number" inputmode="decimal" step="0.1" oninput="saveCost()"></label>
+    <label>2kg 운송료(원/박스)<input id="c2t" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>1kg 운송료(원/박스)<input id="c1t" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>2kg 용기(원/박스)<input id="c2y" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>1kg 용기(원/박스)<input id="c1y" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>2kg 포장재 박스(원)<input id="c2p" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>1kg 포장재 박스(원)<input id="c1p" type="number" inputmode="numeric" oninput="saveCost()"></label>
+  </div>
+  <div class="muted">순수익 = 출하금액 − 수수료(공판장+농협) − 수량 × (운송료+용기+포장재). 이 폰에만 저장됩니다.</div>
+</details>
 <button class="rec wide" onclick="openStats()">📊 통계 차트</button>
 <div id="stMsg" class="muted" role="status"></div>
 <div id="logList"></div>
@@ -275,11 +322,17 @@ function getLog() {
 // 같은 경매일·같은 "Nkg 특(1등)" 안에서 서로 다른 내 공판가가 여러 개면 높은 가격부터 등급을 나눈다.
 // 2kg: 특·상·보통, 1kg: 특·기형·바라 (가격이 2가지뿐이면 위에서부터 채운다. 가격 종류가 더 많으면 마지막 등급에 묶는다). 저장값과 화면·CSV는 그대로 두고 엑셀 양식에만 쓴다
 var TIERS = { 1: ['특(1등)', '기형', '바라'], 2: ['특(1등)', '상(1등)', '보통(1등)'] };
+// 선택한 규격이 엑셀 양식의 등급 이름이면 그걸 쓴다 (2단 특·상·보통, 1kg 특·기형·바라)
+function specTier(kg, spec) {
+  var t = { '2단 특': '특(1등)', '2단 상': '상(1등)', '2단 보통': '보통(1등)' };
+  if (String(kg) === '2') return t[spec] || '';
+  return String(kg) === '1' && { '특': '특(1등)', '기형': '기형', '바라': '바라' }[spec] || '';
+}
 function tierLog(log) {
   var prices = {};
   log.forEach(function(x) {
     var m = /^(\d+)kg 특\(1등\)$/.exec(x.pack);
-    if (!m || !TIERS[m[1]]) return;
+    if (!m || !TIERS[m[1]] || specTier(m[1], x.spec)) return;
     var k = x.date + '|' + m[1];
     (prices[k] = prices[k] || []);
     if (prices[k].indexOf(x.price) < 0) prices[k].push(x.price);
@@ -288,6 +341,9 @@ function tierLog(log) {
     var m = /^(\d+)kg 특\(1등\)$/.exec(x.pack);
     if (/^1kg (5등|9등\(등외\))$/.test(x.pack)) { var b = {}; for (var k in x) b[k] = x[k]; b.pack = '1kg 바라'; return b; }  // 1kg 5등·등외는 바라로
     if (!m || !TIERS[m[1]]) return x;
+    var st = specTier(m[1], x.spec);
+    if (st) { var d = {}; for (var q in x) d[q] = x[q]; d.pack = m[1] + 'kg ' + st; return d; }
+    if (x.spec) return x;   // 1단 3×4 등은 양식에 칸이 없어 그대로 둔다
     var p = prices[x.date + '|' + m[1]].sort(function(a, b) { return b - a; });
     var t = TIERS[m[1]], c = {};
     for (var key in x) c[key] = x[key];
@@ -304,9 +360,9 @@ function sortedLog(tiered) {
 function dashDate(d) { d = String(d); return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6); }
 
 // 그날 그 포장/등급 전체 낙찰의 최고·최저·평균(수량 가중평균). 기록하는 순간의 값을 함께 저장한다
-function packStats(pack) {
+function packStats(pack, rows) {
   var qty = 0, wsum = 0, max = -Infinity, min = Infinity;
-  DATA.rows.forEach(function(r) {
+  (rows || DATA.rows).forEach(function(r) {
     if (r.pack !== pack) return;
     qty += r.qty; wsum += r.price * r.qty;
     if (r.price > max) max = r.price;
@@ -342,13 +398,39 @@ function delRecord(id) {
   render();
 }
 
+// 비용 설정(이 폰에만 저장). 1kg 용기·포장재는 아직 값을 몰라 0으로 둠 → 설정에서 입력
+var COST_KEY = 'ship_cost';
+var COST_DEF = { r1: 4.1, r2: 1, k1: [260, 0, 0], k2: [400, 135, 695] };   // k: [운송료, 용기, 포장재] 원/박스
+function getCost() {
+  try { var c = JSON.parse(localStorage.getItem(COST_KEY)); if (c && c.k1 && c.k2) return c; } catch (e) {}
+  return COST_DEF;
+}
+// 한 기록의 순수익 = 출하금액 − 수수료 − 수량×박스당 비용 (kg을 모르는 포장은 박스 비용 0)
+function netOf(x) {
+  var c = getCost(), m = /^(\d+)kg/.exec(x.pack), k = m && c['k' + m[1]], amt = x.price * x.qty;
+  return amt - Math.round(amt * (c.r1 + c.r2) / 100) - x.qty * (k ? k[0] + k[1] + k[2] : 0);
+}
+function saveCost() {
+  function v(id) { return Number(document.getElementById(id).value) || 0; }
+  localStorage.setItem(COST_KEY, JSON.stringify({ r1: v('cR1'), r2: v('cR2'),
+    k1: [v('c1t'), v('c1y'), v('c1p')], k2: [v('c2t'), v('c2y'), v('c2p')] }));
+  renderLog();
+}
+function loadCostForm() {
+  var c = getCost();
+  function s(id, val) { document.getElementById(id).value = val; }
+  s('cR1', c.r1); s('cR2', c.r2);
+  s('c1t', c.k1[0]); s('c1y', c.k1[1]); s('c1p', c.k1[2]);
+  s('c2t', c.k2[0]); s('c2y', c.k2[1]); s('c2p', c.k2[2]);
+}
+
 // 경매일의 연-월별(또는 일별) 건수·수량·출하금액, 평균 공판가(수량 가중평균)
 function monthly(log, daily) {
   var m = {};
   log.forEach(function(x) {
     var k = daily ? dashDate(x.date) : String(x.date).slice(0, 4) + '-' + String(x.date).slice(4, 6);
-    var o = m[k] || (m[k] = { month: k, n: 0, qty: 0, amt: 0 });
-    o.n++; o.qty += x.qty; o.amt += x.price * x.qty;
+    var o = m[k] || (m[k] = { month: k, n: 0, qty: 0, amt: 0, net: 0 });
+    o.n++; o.qty += x.qty; o.amt += x.price * x.qty; o.net += netOf(x);
   });
   return Object.keys(m).sort().map(function(k) {
     m[k].avg = m[k].qty ? Math.round(m[k].amt / m[k].qty) : 0;
@@ -357,12 +439,12 @@ function monthly(log, daily) {
 }
 
 function renderLog() {
-  var log = sortedLog(), qty = 0, amt = 0, html = '';
+  var log = sortedLog(), qty = 0, amt = 0, net = 0, html = '';
   function sumTable(label, daily) {
-    var h = '<tr><th>' + label + '</th><th>건수</th><th>수량</th><th>출하금액</th><th>평균 공판가</th></tr>';
+    var h = '<tr><th>' + label + '</th><th>건수</th><th>수량</th><th>출하금액</th><th>순수익</th><th>평균 공판가</th></tr>';
     monthly(log, daily).forEach(function(o) {
       h += '<tr><td>' + o.month + '</td><td>' + num(o.n) + '</td><td>' + num(o.qty) +
-        '</td><td>' + num(o.amt) + '</td><td>' + num(o.avg) + '</td></tr>';
+        '</td><td>' + num(o.amt) + '</td><td><b>' + num(o.net) + '</b></td><td>' + num(o.avg) + '</td></tr>';
     });
     return log.length ? h : '';
   }
@@ -371,11 +453,11 @@ function renderLog() {
   // 날짜별로 묶어 최신 날짜를 위에, 가장 최근 하루만 펼치고 나머지는 접는다 (직접 펼치고 접은 날은 기억)
   var days = {}, order = [];
   log.forEach(function(x) {
-    qty += x.qty; amt += x.price * x.qty;
-    var g = days[x.date] || (days[x.date] = { n: 0, qty: 0, amt: 0, html: '' });
+    qty += x.qty; amt += x.price * x.qty; net += netOf(x);
+    var g = days[x.date] || (days[x.date] = { n: 0, qty: 0, amt: 0, net: 0, html: '' });
     if (!g.n) order.push(x.date);
-    g.n++; g.qty += x.qty; g.amt += x.price * x.qty;
-    g.html += '<div class="log-item"><div><b>' + esc(x.pack) + '</b>' +
+    g.n++; g.qty += x.qty; g.amt += x.price * x.qty; g.net += netOf(x);
+    g.html += '<div class="log-item"><div><b>' + esc(x.pack) + '</b>' + (x.spec ? ' <span class="muted">· ' + esc(x.spec) + '</span>' : '') +
       '<div>내 공판가 ' + num(x.price) + ' × ' + num(x.qty) + ' = <b>' + num(x.price * x.qty) + '원</b></div>' +
       '<div class="muted">그날 최고 ' + num(x.max) + ' · 최저 ' + num(x.min) + ' · 평균 ' + num(x.avg) + '</div></div>' +
       '<button class="del" onclick="delRecord(' + x.id + ')">삭제</button></div>';
@@ -384,7 +466,7 @@ function renderLog() {
   html = order.map(function(d, i) {
     var g = days[d], open = d in LOG_OPEN ? LOG_OPEN[d] : i === 0;
     return '<details class="logday"' + (open ? ' open' : '') + '><summary onclick="LOG_OPEN[\'' + d + '\'] = !this.parentNode.open"><b>' + dashDate(d) + '</b>&nbsp;· ' +
-      g.n + '건 · 수량 ' + num(g.qty) + ' · ' + num(g.amt) + '원</summary><div class="logbody">' + g.html + '</div></details>';
+      g.n + '건 · 수량 ' + num(g.qty) + ' · ' + num(g.amt) + '원 <span style="white-space:nowrap">· 순수익 ' + num(g.net) + '원</span></summary><div class="logbody">' + g.html + '</div></details>';
   }).join('');
   // 최근 7일은 날짜별 제목으로, 그보다 오래된 날은 한 덩어리로 접어 둔다
   if (order.length > 7) {
@@ -394,8 +476,170 @@ function renderLog() {
   }
   document.getElementById('logList').innerHTML = html;
   document.getElementById('logSum').textContent = log.length
-    ? log.length + '건 · 총 수량 ' + num(qty) + ' · 출하금액 합계 ' + num(amt) + '원'
+    ? log.length + '건 · 총 수량 ' + num(qty) + ' · 출하금액 합계 ' + num(amt) + '원 · 순수익 ' + num(net) + '원'
     : '아직 기록이 없습니다. 위에서 내 수량·단가에 맞는 줄의 "기록"을 누르세요.';
+}
+
+// ===== 정산 문자 읽기: 날짜·수량·단가로 그날 낙찰 줄을 찾고, 규격은 높은 가격부터 자동으로 채운다 =====
+var SPECS = { 2: ['2단 특', '2단 상', '2단 보통', '1단 3×4', '1단 3×5', '1단 3×6'], 1: ['특', '기형', '바라'] };
+var SPEC_DEF = { 2: ['2단 특', '2단 상', '2단 보통'], 1: ['특', '기형', '바라'] };
+var PASTE = [];
+
+// "[Web발신] [이름]님 12/11 설향 특 8 30,000원 특 1 20,000원 ..." → 날짜별로 (등급 수량 단가원) 묶음을 뽑는다
+function parseSms(text) {
+  var out = [], re = /(\d{1,2})\/(\d{1,2})\s+([가-힣]+)/g, ms = [], m;
+  while ((m = re.exec(text))) ms.push({ i: m.index, end: re.lastIndex, mm: +m[1], dd: +m[2], variety: m[3] });
+  ms.forEach(function(d, k) {
+    var seg = text.slice(d.end, k + 1 < ms.length ? ms[k + 1].i : undefined), t, r = /([가-힣]+)\s+(\d+)\s+([\d,]+)\s*원/g;
+    while ((t = r.exec(seg))) out.push({ mm: d.mm, dd: d.dd, variety: d.variety, grade: t[1], qty: +t[2], price: Number(t[3].replace(/,/g, '')) });
+  });
+  return out;
+}
+function dayRows(d) {
+  if (d === DATA.date) return Promise.resolve(DATA.rows);
+  return fetch(API + '?view=json&date=' + encodeURIComponent(d)).then(function(r) { return r.json(); }).then(function(res) { return res.rows || []; });
+}
+function pcKg(it) { var m = it.cands.length && it.sel >= 0 && /^(\d+)kg/.exec(it.cands[it.sel].pack); return m ? +m[1] : 0; }
+
+function readSms() {
+  var text = document.getElementById('smsText').value, msg = document.getElementById('smsMsg');
+  var items = parseSms(text);
+  PASTE = [];
+  document.getElementById('smsOut').innerHTML = '';
+  if (!items.length) { msg.textContent = '읽을 수 없는 문자입니다. "12/11 설향 특 8 30,000원" 같은 형식이어야 합니다.'; return; }
+  var pad = function(n) { return (n < 10 ? '0' : '') + n; };
+  var dates = {};
+  items.forEach(function(it) {
+    var tail = pad(it.mm) + pad(it.dd);
+    it.date = DATA.dates.filter(function(d) { return String(d).slice(4) === tail; })[0] || '';
+    if (it.date) dates[it.date] = 1;
+  });
+  msg.textContent = '낙찰 내역에서 찾는 중...';
+  var keys = Object.keys(dates);
+  Promise.all(keys.map(dayRows)).then(function(all) {
+    var rowsBy = {}; keys.forEach(function(d, i) { rowsBy[d] = all[i]; });
+    var coop = /공판장/.test(text), log = getLog();
+    PASTE = items.map(function(it) {
+      var rows = rowsBy[it.date] || [];
+      var hits = rows.filter(function(r) { return r.price === it.price && r.qty === it.qty && r.pack.indexOf(' ' + it.grade) >= 0; });
+      var pref = hits.filter(function(r) { return String(r.corp).indexOf('농협') >= 0; });
+      if (coop) hits = pref;   // 가락공판장 문자는 농협(공) 줄만 맞춘다 (다른 법인의 우연한 일치 방지)
+      var seen = {}, cands = [];
+      hits.forEach(function(r) { var k = r.pack + '|' + r.corp; if (!seen[k]) { seen[k] = 1; cands.push({ pack: r.pack, corp: r.corp }); } });
+      it.manual = it.date && !cands.length;   // 낙찰 목록에서 못 찾음 → 포장을 직접 고르게 함 (기본은 저장 안 함)
+      if (it.manual) {
+        var seenP = {};
+        rows.forEach(function(r) { if (r.pack.indexOf(' ' + it.grade) >= 0 && !seenP[r.pack]) { seenP[r.pack] = 1; cands.push({ pack: r.pack, corp: coop ? '농협(공)' : '' }); } });
+      }
+      it.rows = rows; it.cands = cands; it.sel = it.manual ? -1 : 0; it.spec = ''; it.touched = false;
+      // 가격이 정정돼 못 찾은 줄: 같은 수량의 농협 낙찰을 힌트로 보여 준다
+      it.hint = it.manual ? rows.filter(function(r) { return r.qty === it.qty && (!coop || String(r.corp).indexOf('농협') >= 0) && r.pack.indexOf(' ' + it.grade) >= 0; })
+        .slice(0, 4).map(function(r) { return r.pack + ' ' + num(r.price) + '원'; }) : [];
+      if (it.manual) it.price = null;   // 가격 칸은 비워 두고 직접 입력
+      it.dup = !it.manual && cands.length === 1 && log.some(function(x) { return logKey(x) === it.date + '|' + cands[0].pack + '|' + it.price + '|' + it.qty + '|' + cands[0].corp; });
+      it.on = cands.length > 0 && !it.dup && !it.manual;
+      return it;
+    });
+    pasteAuto();
+    msg.textContent = PASTE.length + '건 읽음 · 찾음 ' + PASTE.filter(function(x) { return x.cands.length && !x.manual; }).length + '건. 규격을 눈으로 확인하고 다르면 고친 뒤 저장하세요.';
+    pasteDraw();
+  }).catch(function(e) { msg.textContent = '불러오기 실패: ' + e.message; });
+}
+
+// 같은 날·같은 kg 안에서 높은 가격부터 기본 규격을 채운다 (직접 고른 줄은 건드리지 않음)
+function pasteAuto() {
+  var g = {};
+  PASTE.forEach(function(it) { if (it.cands.length && it.sel >= 0) (g[it.date + '|' + pcKg(it)] = g[it.date + '|' + pcKg(it)] || []).push(it); });
+  Object.keys(g).forEach(function(k) {
+    var kg = +k.split('|')[1], def = SPEC_DEF[kg] || [];
+    g[k].sort(function(a, b) { return (b.price || 0) - (a.price || 0); }).forEach(function(it, i) {
+      if (!it.touched) it.spec = def.length ? def[Math.min(i, def.length - 1)] : '';
+    });
+  });
+}
+function pasteSet(i, key, v) {
+  var it = PASTE[i];
+  if (key === 'on') it.on = v;
+  else if (key === 'sel' || key === 'price') {
+    if (key === 'sel') it.sel = +v; else it.price = Number(v) > 0 ? Number(v) : null;
+    it.on = it.sel >= 0 && it.price > 0; it.spec = ''; it.touched = false; pasteAuto(); pasteDraw();
+  }
+  else { it.spec = v; it.touched = true; }
+  if (key === 'on') pasteDraw();
+}
+function pasteDraw() {
+  document.getElementById('smsOut').innerHTML = PASTE.map(function(it, i) {
+    var head = pad2(it.mm) + '/' + pad2(it.dd) + ' ' + esc(it.grade) + ' ' + num(it.qty) + (it.manual ? '개' : ' × ' + num(it.price) + '원');
+    if (!it.date) return '<div class="pst"><b>' + head + '</b><div class="sub">경매 데이터에 없는 날짜입니다 (60일 보관)</div></div>';
+    if (!it.cands.length) return '<div class="pst"><b>' + head + '</b><div class="sub">그날 낙찰에서 같은 수량·단가를 찾지 못했습니다</div></div>';
+    var kg = pcKg(it), sp = SPECS[kg] || [];
+    var pack = (it.cands.length > 1 || it.manual)
+      ? '<select aria-label="포장" onchange="pasteSet(' + i + ',\'sel\',this.value)">' + (it.manual ? '<option value="-1"' + (it.sel < 0 ? ' selected' : '') + '>포장/등급 선택</option>' : '') + it.cands.map(function(c, j) { return '<option value="' + j + '"' + (j === it.sel ? ' selected' : '') + '>' + esc(c.pack + ' · ' + c.corp) + '</option>'; }).join('') + '</select>'
+      : '<div class="sub">' + esc(it.cands[0].pack + ' · ' + it.cands[0].corp) + '</div>';
+    var spec = sp.length ? '<div class="sub">규격</div><select aria-label="규격" onchange="pasteSet(' + i + ',\'spec\',this.value)">' + sp.map(function(o) { return '<option' + (o === it.spec ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' : '';
+    return '<div class="pst"><label class="row"><input type="checkbox"' + (it.on ? ' checked' : '') + ' onchange="pasteSet(' + i + ',\'on\',this.checked)">' + head + '</label>' +
+      (it.manual ? '<div class="sub">낙찰 목록에서 같은 수량·단가를 찾지 못했습니다(가격이 정정됐을 수 있어요). 가격과 포장/등급을 직접 넣으면 저장 대상이 됩니다.' + (it.hint.length ? '<br>같은 수량 낙찰: ' + esc(it.hint.join(' · ')) : '') + '</div><div class="sub">내 공판가(원)</div><input type="number" inputmode="numeric" placeholder="가격 입력" style="width:100%;height:46px;font-size:19px;font-weight:700;padding:0 10px;box-sizing:border-box" value="' + (it.price || '') + '" onchange="pasteSet(' + i + ',\'price\',this.value)">' : '') + (it.dup ? '<div class="sub">이미 기록된 줄입니다 (체크하면 한 번 더 저장)</div>' : '') + pack + spec + '</div>';
+  }).join('') + (PASTE.some(function(x) { return x.cands.length; }) ? '<button class="rec wide" onclick="pasteSave()">체크한 줄 저장</button>' : '');
+}
+function pad2(n) { return (n < 10 ? '0' : '') + n; }
+function pasteSave() {
+  var log = getLog(), n = 0, t = Date.now();
+  PASTE.forEach(function(it) {
+    if (!it.on || !it.cands.length || it.sel < 0 || !(it.price > 0)) return;
+    var c = it.cands[it.sel], s = packStats(c.pack, it.rows), e = { id: t + n, date: it.date, pack: c.pack, max: s.max, min: s.min, avg: s.avg, price: it.price, qty: it.qty, corp: c.corp };
+    if (it.spec) e.spec = it.spec;
+    log.push(e); n++;
+  });
+  if (!n) { document.getElementById('smsMsg').textContent = '저장할 줄이 없습니다.'; return; }
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(log)); } catch (e) { document.getElementById('smsMsg').textContent = '저장 실패: ' + e.message; return; }
+  PASTE = []; document.getElementById('smsOut').innerHTML = ''; document.getElementById('smsText').value = '';
+  document.getElementById('smsMsg').textContent = n + '건 저장했어요.';
+  renderLog(); render();
+}
+
+// ===== 전국 품종 시세: Apps Script ?view=stats (전국 산지 전체 낙찰을 품종·포장/등급·법인별로 합산한 값). 담양 검색과는 별개 =====
+var NAT = null, NAT_V = ['설향', '죽향', '금실', '메리퀸', '킹스베리', '골드베리'];
+function loadNat() {
+  var msg = document.getElementById('natMsg');
+  if (NAT) return;
+  msg.textContent = '불러오는 중...';
+  fetch(API + '?view=stats').then(function(r) { return r.json(); }).then(function(res) {
+    NAT = res;
+    if (!res.dates || !res.dates.length) { msg.textContent = '전국 집계가 아직 없습니다. 다음 자동 수집 후 표시됩니다.'; return; }
+    document.getElementById('natDate').innerHTML = res.dates.map(function(d) { return '<option value="' + esc(d) + '">' + esc(fmtDate(d)) + '</option>'; }).join('');
+    var corps = [], packs = [];
+    res.rows.forEach(function(r) { if (corps.indexOf(r.corp) < 0) corps.push(r.corp); if (packs.indexOf(r.pack) < 0) packs.push(r.pack); });
+    document.getElementById('natCorp').innerHTML = '<option value="">전체 법인</option>' + corps.map(function(c) { return '<option value="' + esc(c) + '">' + esc(c === '농협(공)' ? '가락공판장(농협 공판장)' : c) + '</option>'; }).join('');
+    packs.sort();
+    document.getElementById('natPack').innerHTML = packs.map(function(p) { return '<option value="' + esc(p) + '"' + (p === '2kg 특(1등)' ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+    drawNat();
+  }).catch(function(e) { msg.textContent = '불러오기 실패: ' + e.message + ' (네트워크를 확인하세요)'; });
+}
+function drawNat() {
+  if (!NAT) return;
+  var d = document.getElementById('natDate').value, c = document.getElementById('natCorp').value, p = document.getElementById('natPack').value;
+  var agg = {};
+  NAT.rows.forEach(function(r) {
+    if (r.date !== d || r.pack !== p || (c && r.corp !== c)) return;
+    var a = agg[r.variety] || (agg[r.variety] = { qty: 0, amt: 0, max: 0, min: Infinity });
+    a.qty += r.qty; a.amt += r.amt;
+    if (r.max > a.max) a.max = r.max;
+    if (r.min < a.min) a.min = r.min;
+  });
+  var list = NAT_V.filter(function(v) { return agg[v]; }), etc = agg['기타'];
+  document.getElementById('natMsg').textContent = '집계 ' + NAT.dates.length + '일치 보관 중 · 평균은 수량 가중평균, 같은 포장/등급끼리만 비교';
+  if (!list.length && !etc) { document.getElementById('natOut').innerHTML = '<div class="muted">이 조건의 낙찰이 없습니다.</div>'; return; }
+  var maxQty = 1, maxPrice = 1;
+  list.forEach(function(v) { maxQty = Math.max(maxQty, agg[v].qty); maxPrice = Math.max(maxPrice, agg[v].max); });
+  var qtyH = '<h3>출하수량 (박스)</h3>', priceH = '<h3>가격 범위 (원/박스) · 점은 평균</h3>', tbl = '<h3>표</h3><div class="wrap"><table><tr><th>품종</th><th>수량</th><th>최고</th><th>평균</th><th>최저</th></tr>';
+  list.forEach(function(v) {
+    var a = agg[v], avg = Math.round(a.amt / a.qty);
+    qtyH += '<div class="nrow"><div class="nl"><span>' + v + '</span><span>' + num(a.qty) + '</span></div><div class="ntrack"><div class="nbar dk" style="width:' + (a.qty / maxQty * 100) + '%"></div></div></div>';
+    priceH += '<div class="nrow"><div class="nl"><span>' + v + '</span><span>평균 ' + num(avg) + '</span></div><div class="ntrack"><div class="nbar lt" style="left:' + (a.min / maxPrice * 100) + '%;width:' + Math.max((a.max - a.min) / maxPrice * 100, 1) + '%"></div><div class="ndot" style="left:' + (avg / maxPrice * 100) + '%"></div></div><div class="muted">최저 ' + num(a.min) + ' · 최고 ' + num(a.max) + '</div></div>';
+    tbl += '<tr><td>' + v + '</td><td>' + num(a.qty) + '</td><td>' + num(a.max) + '</td><td><b>' + num(avg) + '</b></td><td>' + num(a.min) + '</td></tr>';
+  });
+  if (etc) tbl += '<tr><td>기타 품종</td><td>' + num(etc.qty) + '</td><td>' + num(etc.max) + '</td><td>' + num(Math.round(etc.amt / etc.qty)) + '</td><td>' + num(etc.min) + '</td></tr>';
+  document.getElementById('natOut').innerHTML = (list.length ? qtyH + priceH : '') + tbl + '</table></div>';
 }
 
 function csvCell(v) {
@@ -864,6 +1108,7 @@ function importFile(input) {
     .then(function() { input.value = ''; });
 }
 
+loadCostForm();
 renderLog();
 load('');
 if (getLog().length) openStats();   // 기록이 있으면 열 때 통계를 전체화면으로
