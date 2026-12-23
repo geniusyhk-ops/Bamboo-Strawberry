@@ -33,11 +33,19 @@ button { cursor:pointer; }
 .finder label { display:block; font-size:14px; color:var(--muted); font-weight:600; }
 .finder input { width:100%; height:56px; margin-top:4px; padding:0 12px; font-size:22px; font-weight:700; }
 .finder select { width:100%; margin-top:4px; }
-.pst { border:1px solid var(--line); border-radius:12px; padding:10px; margin:8px 0; background:var(--card); }
-.pst label.row { display:flex; gap:10px; align-items:center; font-weight:800; font-size:18px; }
-.pst label.row input { width:24px; height:24px; }
-.pst select { width:100%; height:46px; margin-top:6px; font-size:17px; }
-.pst .sub { font-size:14px; color:var(--muted); margin-top:8px; font-weight:600; }
+.pst { display:grid; grid-template-columns:44px 1fr; column-gap:12px; align-items:stretch; border:1px solid var(--line); border-radius:12px; padding:10px; margin:8px 0; background:var(--card); }
+.pck { -webkit-appearance:none; appearance:none; position:relative; align-self:center; width:44px; height:72px; margin:0; padding:0; border:2px solid var(--head); border-radius:12px; background:var(--field); cursor:pointer; }
+.pck:checked { background:var(--accent-d); border-color:var(--accent-d); }
+.pck:checked::after { content:''; position:absolute; left:50%; top:50%; width:10px; height:20px; border:solid #fff; border-width:0 4px 4px 0; transform:translate(-50%,-62%) rotate(45deg); }
+.pbody { min-width:0; display:flex; flex-direction:column; justify-content:center; gap:6px; }
+.pl1 { font-weight:800; font-size:18px; line-height:1.3; cursor:pointer; }
+.pl2 { display:flex; gap:8px; align-items:center; }
+.ptxt { flex:1; min-width:0; font-size:14px; font-weight:600; color:var(--muted); line-height:1.3; }
+.pl2 select, .pl2 input { min-height:0; height:42px; margin:0; font-size:16px; }
+.psp { flex:none; width:100px; padding:0 8px; }
+.ppk { flex:1; min-width:0; }
+.ppr { flex:none; width:130px; padding:0 10px; font-size:18px; font-weight:700; }
+.pst .sub { font-size:14px; color:var(--muted); font-weight:600; }
 #smsText { width:100%; margin-top:8px; padding:12px; box-sizing:border-box; }
 .nrow { margin:12px 0; }
 .nl { display:flex; justify-content:space-between; gap:8px; font-weight:800; font-size:16px; }
@@ -111,20 +119,22 @@ td:first-child { text-align:center; }
 .note { margin-top:14px; }
 /* 통계 차트: 전체화면, 터치하면 닫힘 */
 #stats { display:none; position:fixed; inset:0; z-index:100; overflow-y:auto; scroll-snap-type:y mandatory; overscroll-behavior:contain; background:var(--bg); color:var(--fg); cursor:pointer; }
-.st-slide { height:100vh; height:100dvh; scroll-snap-align:start; scroll-snap-stop:always; display:flex; flex-direction:column; justify-content:center; padding:16px 16px calc(28px + env(safe-area-inset-bottom, 0px)); overflow:hidden; }
+.st-slide { height:100vh; height:100dvh; scroll-snap-align:start; scroll-snap-stop:always; display:flex; flex-direction:column; justify-content:flex-start; position:relative; padding:56px 16px calc(28px + env(safe-area-inset-bottom, 0px)); overflow:hidden; }
 .st-next { text-align:center; color:var(--muted); font-size:14px; margin-top:10px; }
 .linesvg { display:block; width:100%; height:auto; max-height:46vh; }
 .linesvg text { fill:currentColor; font-size:12.5px; }
 .llegend { display:flex; justify-content:center; gap:18px; font-size:17px; margin-top:8px; }
 #stats.on { display:block; }
+html.st-open, html.st-open body { background:var(--bg); overflow:hidden; }
 .st-wrap { max-width:680px; margin:0 auto; }
-.st-hint { text-align:center; color:var(--muted); font-size:14px; margin:0 0 14px; }
+.st-hint { position:absolute; top:18px; left:0; right:0; text-align:center; color:var(--muted); font-size:14px; margin:0; }
 .st-total { text-align:center; margin:4px 0 8px; }
+.st-wrap > .st-total:first-child { margin-top:12vh; }
 .st-total b { display:block; }
 .st-total span { display:block; font-size:18px; color:var(--muted); font-weight:700; }
 .st-total b { font-size:56px; font-weight:900; color:#2F5D50; font-variant-numeric:tabular-nums; }
 .st-total em { font-style:normal; font-size:28px; font-weight:800; color:#2F5D50; margin-left:4px; }
-.st-title { font-size:30px; font-weight:800; line-height:1.25; margin:18px 0 4px; }
+.st-title { font-size:30px; font-weight:800; line-height:1.25; margin:0 0 4px; }
 .st-title b { color:#2F5D50; }
 .st-sub { color:var(--muted); font-size:15px; margin:0 0 10px; }
 .donut { display:block; width:min(92vw,420px,40vh); height:auto; margin:0 auto 10px; }
@@ -577,15 +587,21 @@ function pasteSet(i, key, v) {
 function pasteDraw() {
   document.getElementById('smsOut').innerHTML = PASTE.map(function(it, i) {
     var head = pad2(it.mm) + '/' + pad2(it.dd) + ' ' + esc(it.grade) + ' ' + num(it.qty) + (it.manual ? '개' : ' × ' + num(it.price) + '원');
-    if (!it.date) return '<div class="pst"><b>' + head + '</b><div class="sub">경매 데이터에 없는 날짜입니다 (60일 보관)</div></div>';
-    if (!it.cands.length) return '<div class="pst"><b>' + head + '</b><div class="sub">그날 낙찰에서 같은 수량·단가를 찾지 못했습니다</div></div>';
+    if (!it.date) return '<div class="pst"><span></span><div class="pbody"><b>' + head + '</b><div class="sub">경매 데이터에 없는 날짜입니다 (60일 보관)</div></div></div>';
+    if (!it.cands.length) return '<div class="pst"><span></span><div class="pbody"><b>' + head + '</b><div class="sub">그날 낙찰에서 같은 수량·단가를 찾지 못했습니다</div></div></div>';
     var kg = pcKg(it), sp = SPECS[kg] || [];
-    var pack = (it.cands.length > 1 || it.manual)
-      ? '<select aria-label="포장" onchange="pasteSet(' + i + ',\'sel\',this.value)">' + (it.manual ? '<option value="-1"' + (it.sel < 0 ? ' selected' : '') + '>포장/등급 선택</option>' : '') + it.cands.map(function(c, j) { return '<option value="' + j + '"' + (j === it.sel ? ' selected' : '') + '>' + esc(c.pack + ' · ' + c.corp) + '</option>'; }).join('') + '</select>'
-      : '<div class="sub">' + esc(it.cands[0].pack + ' · ' + it.cands[0].corp) + '</div>';
-    var spec = sp.length ? '<div class="sub">규격</div><select aria-label="규격" onchange="pasteSet(' + i + ',\'spec\',this.value)">' + sp.map(function(o) { return '<option' + (o === it.spec ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' : '';
-    return '<div class="pst"><label class="row"><input type="checkbox"' + (it.on ? ' checked' : '') + ' onchange="pasteSet(' + i + ',\'on\',this.checked)">' + head + '</label>' +
-      (it.manual ? '<div class="sub">낙찰 목록에서 같은 수량·단가를 찾지 못했습니다(가격이 정정됐을 수 있어요). 가격과 포장/등급을 직접 넣으면 저장 대상이 됩니다.' + (it.hint.length ? '<br>같은 수량 낙찰: ' + esc(it.hint.join(' · ')) : '') + '</div><div class="sub">내 공판가(원)</div><input type="number" inputmode="numeric" placeholder="가격 입력" style="width:100%;height:46px;font-size:19px;font-weight:700;padding:0 10px;box-sizing:border-box" value="' + (it.price || '') + '" onchange="pasteSet(' + i + ',\'price\',this.value)">' : '') + (it.dup ? '<div class="sub">이미 기록된 줄입니다 (체크하면 한 번 더 저장)</div>' : '') + pack + spec + '</div>';
+    var packSel = '<select class="ppk" aria-label="포장/등급" onchange="pasteSet(' + i + ',\'sel\',this.value)">' + (it.manual ? '<option value="-1"' + (it.sel < 0 ? ' selected' : '') + '>포장/등급 선택</option>' : '') + it.cands.map(function(c, j) { return '<option value="' + j + '"' + (j === it.sel ? ' selected' : '') + '>' + esc(c.pack + ' · ' + c.corp) + '</option>'; }).join('') + '</select>';
+    var specSel = sp.length ? '<select class="psp" aria-label="규격" onchange="pasteSet(' + i + ',\'spec\',this.value)">' + sp.map(function(o) { return '<option' + (o === it.spec ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' : '';
+    var ck = '<input type="checkbox" class="pck" id="pk' + i + '" aria-label="저장할 줄 선택"' + (it.on ? ' checked' : '') + ' onchange="pasteSet(' + i + ',\'on\',this.checked)">';
+    var l1 = '<label class="pl1" for="pk' + i + '">' + head + '</label>', body;
+    if (it.manual) {
+      body = l1 + '<div class="sub">같은 수량·단가의 낙찰이 없어요(가격 정정?). 가격과 포장/등급을 직접 넣으세요.' + (it.hint.length ? '<br>같은 수량 낙찰: ' + esc(it.hint.join(' · ')) : '') + '</div>' +
+        '<div class="pl2"><input type="number" class="ppr" inputmode="numeric" placeholder="내 공판가(원)" aria-label="내 공판가(원)" value="' + (it.price || '') + '" onchange="pasteSet(' + i + ',\'price\',this.value)">' + packSel + '</div>' + (specSel ? '<div class="pl2">' + specSel + '</div>' : '');
+    } else {
+      body = l1 + '<div class="pl2">' + (it.cands.length > 1 ? packSel : '<span class="ptxt">' + esc(it.cands[0].pack + ' · ' + it.cands[0].corp) + '</span>') + specSel + '</div>' +
+        (it.dup ? '<div class="sub">이미 기록된 줄입니다 (체크하면 한 번 더 저장)</div>' : '');
+    }
+    return '<div class="pst">' + ck + '<div class="pbody">' + body + '</div></div>';
   }).join('') + (PASTE.some(function(x) { return x.cands.length; }) ? '<button class="rec wide" onclick="pasteSave()">체크한 줄 저장</button>' : '');
 }
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -994,9 +1010,10 @@ function showStats(d, total, mkt) {
     slide('<div class="st-title">항목별<br><b>출하 금액</b></div><p class="st-sub">단위: 원 (만 = 만원)</p>' + barsHtml(d)) +
     slide('<div class="st-title">일별<br><b>출하 금액</b></div><p class="st-sub">최근 ' + days.length + '일 · 단위: 원 (만 = 만원)</p>' + dayBars) +
     cmpSlides + barSlide + natSlides +
-    slide('<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div><div class="st-total" style="margin-top:22px"><span>순수익 (수수료·운송료·포장재 제외)</span><b id="stNet">0</b><em>원</em></div>', true);
+    slide('<div class="st-total"><span>총 출하금액</span><b id="stSum">0</b><em>원</em></div><div class="st-total" style="margin-top:64px"><span>순수익 (수수료·운송료·포장재 제외)</span><b id="stNet">0</b><em>원</em></div>', true);
   var el = document.getElementById('stats');
   el.classList.add('on');
+  document.documentElement.classList.add('st-open');
   el.scrollTop = 0;
   // 마지막 화면이 보일 때 총 출하금액 숫자가 0에서 올라간다 (움직임 줄이기 설정이면 바로 최종값)
   var out = document.getElementById('stSum'), outNet = document.getElementById('stNet');
@@ -1016,7 +1033,7 @@ function showStats(d, total, mkt) {
   io.observe(out.closest('.st-slide'));
 }
 
-function closeStats() { document.getElementById('stats').classList.remove('on'); }
+function closeStats() { document.getElementById('stats').classList.remove('on'); document.documentElement.classList.remove('st-open'); }
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeStats(); });
 
 // ===== 엑셀(.xlsx)·CSV 불러오기: 내보낸 파일의 출하 줄을 이 폰의 기록에 합친다. 이미 있는 같은 줄은 건너뛴다 =====
