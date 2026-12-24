@@ -212,9 +212,9 @@ html.st-open, html.st-open body { background:var(--bg); overflow:hidden; }
     <label>2kg 운송료(원/박스)<input id="c2t" type="number" inputmode="numeric" oninput="saveCost()"></label>
     <label>1kg 운송료(원/박스)<input id="c1t" type="number" inputmode="numeric" oninput="saveCost()"></label>
     <label>2kg 용기(원/박스)<input id="c2y" type="number" inputmode="numeric" oninput="saveCost()"></label>
-    <label>1kg 용기(원/박스)<input id="c1y" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>1kg 용기(원/박스)<input id="c1y" type="number" step="any" inputmode="decimal" oninput="saveCost()"></label>
     <label>2kg 포장재 박스(원)<input id="c2p" type="number" inputmode="numeric" oninput="saveCost()"></label>
-    <label>1kg 포장재 박스(원)<input id="c1p" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>1kg 포장재 박스(원)<input id="c1p" type="number" step="any" inputmode="decimal" oninput="saveCost()"></label>
   </div>
   <div class="muted">순수익 = 출하금액 − 수수료(공판장+농협) − 수량 × (운송료+용기+포장재). 이 폰에만 저장됩니다.</div>
 </details>
@@ -418,9 +418,9 @@ function delRecord(id) {
   render();
 }
 
-// 비용 설정(이 폰에만 저장). 1kg 용기·포장재는 아직 값을 몰라 0으로 둠 → 설정에서 입력
+// 비용 설정(이 폰에만 저장). 1kg 용기=뚜껑 100원, 1kg 포장재=종이 9.3원×2장+스티로폼 박스 260원=278.6원 (원/박스)
 var COST_KEY = 'ship_cost';
-var COST_DEF = { r1: 4.1, r2: 1, k1: [260, 0, 0], k2: [400, 135, 695] };   // k: [운송료, 용기, 포장재] 원/박스
+var COST_DEF = { r1: 4.1, r2: 1, k1: [260, 100, 278.6], k2: [400, 135, 695] };   // k: [운송료, 용기, 포장재] 원/박스
 function getCost() {
   try { var c = JSON.parse(localStorage.getItem(COST_KEY)); if (c && c.k1 && c.k2) return c; } catch (e) {}
   return COST_DEF;
@@ -428,7 +428,7 @@ function getCost() {
 // 한 기록의 순수익 = 출하금액 − 수수료 − 수량×박스당 비용 (kg을 모르는 포장은 박스 비용 0)
 function netOf(x) {
   var c = getCost(), m = /^(\d+)kg/.exec(x.pack), k = m && c['k' + m[1]], amt = x.price * x.qty;
-  return amt - Math.round(amt * (c.r1 + c.r2) / 100) - x.qty * (k ? k[0] + k[1] + k[2] : 0);
+  return Math.round(amt - amt * (c.r1 + c.r2) / 100 - x.qty * (k ? k[0] + k[1] + k[2] : 0));
 }
 function saveCost() {
   function v(id) { return Number(document.getElementById(id).value) || 0; }
