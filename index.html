@@ -207,18 +207,19 @@ html.st-open, html.st-open body { background:var(--bg); overflow:hidden; }
 <details id="costBox">
   <summary>비용 설정 (순수익 계산)</summary>
   <div class="fields" style="margin-top:8px">
+    <label style="grid-column:1/-1">자조금 % (출하금액에서 가장 먼저 뺌)<input id="cR0" type="number" inputmode="decimal" step="0.1" oninput="saveCost()"></label>
     <label>공판장 수수료 %<input id="cR1" type="number" inputmode="decimal" step="0.1" oninput="saveCost()"></label>
     <label>농협 수수료 %<input id="cR2" type="number" inputmode="decimal" step="0.1" oninput="saveCost()"></label>
     <label>2kg 운송료(원/박스)<input id="c2t" type="number" inputmode="numeric" oninput="saveCost()"></label>
     <label>1kg 운송료(원/박스)<input id="c1t" type="number" inputmode="numeric" oninput="saveCost()"></label>
-    <label>2kg 2단 용기(원/박스, 135×4)<input id="c2y" type="number" inputmode="numeric" oninput="saveCost()"></label>
-    <label>2kg 1단 용기(원/박스, 185×4)<input id="c2dy" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>2kg 2단 용기(원/박스, 139×4)<input id="c2y" type="number" inputmode="numeric" oninput="saveCost()"></label>
+    <label>2kg 1단 용기(원/박스, 191×4)<input id="c2dy" type="number" inputmode="numeric" oninput="saveCost()"></label>
     <label>2kg 2단 포장재 박스(원)<input id="c2p" type="number" inputmode="numeric" oninput="saveCost()"></label>
     <label>2kg 1단 포장재 박스(원)<input id="c2dp" type="number" inputmode="numeric" oninput="saveCost()"></label>
-    <label>1kg 용기(원/박스)<input id="c1y" type="number" step="any" inputmode="decimal" oninput="saveCost()"></label>
-    <label>1kg 포장재 박스(원)<input id="c1p" type="number" step="any" inputmode="decimal" oninput="saveCost()"></label>
+    <label>1kg 용기(원/박스, 260+뚜껑 100)<input id="c1y" type="number" step="any" inputmode="decimal" oninput="saveCost()"></label>
+    <label>1kg 포장재(원/박스, 종이 9.3×2)<input id="c1p" type="number" step="any" inputmode="decimal" oninput="saveCost()"></label>
   </div>
-  <div class="muted">순수익 = 출하금액 − 수수료(공판장+농협) − 수량 × (운송료+용기+포장재). 2kg는 규격이 1단이면 1단 값, 아니면 2단 값을 씁니다. 이 폰에만 저장됩니다.</div>
+  <div class="muted">순수익 = (출하금액 − 자조금) − 남은 금액의 수수료(공판장+농협) − 수량 × (운송료+용기+포장재). 2kg는 규격이 1단이면 1단 값, 아니면 2단 값을 씁니다. 이 폰에만 저장됩니다.</div>
 </details>
 <button class="rec wide" onclick="openStats()">📊 통계 차트</button>
 <div id="stMsg" class="muted" role="status"></div>
@@ -422,30 +423,31 @@ function delRecord(id) {
 
 // 비용 설정(이 폰에만 저장). 1kg 용기=뚜껑 100원, 1kg 포장재=종이 9.3원×2장+스티로폼 박스 260원=278.6원 (원/박스)
 var COST_KEY = 'ship_cost';
-var COST_DEF = { r1: 4.1, r2: 1, k1: [260, 100, 278.6], k2: [400, 540, 695], k2d: [400, 740, 725] };   // k: [운송료, 용기, 포장재] 원/박스. k2=2kg 2단(용기 135×4), k2d=2kg 1단(용기 185×4)
+var COST_DEF = { r0: 0.5, r1: 4.1, r2: 1, k1: [260, 360, 18.6], k2: [400, 556, 716], k2d: [400, 764, 747], ver: 4 };   // k: [운송료, 용기, 포장재] 원/박스. k1=1kg(용기=포장용기 260+뚜껑 100, 포장재=종이 9.3×2). k2=2kg 2단(용기 139×4), k2d=2kg 1단(용기 191×4). ver: 기본 비용을 바꿀 때 올린다
 function getCost() {
   try {
     var c = JSON.parse(localStorage.getItem(COST_KEY));
-    if (c && c.k1 && c.k2 && c.k2d) return c;
-    if (c && c.k1 && c.k2) return { r1: c.r1, r2: c.r2, k1: COST_DEF.k1, k2: COST_DEF.k2, k2d: COST_DEF.k2d };   // 예전 저장값(1단 구분 없음) → 새 기본 비용, 수수료율만 유지
+    if (c && c.ver === COST_DEF.ver && c.k1 && c.k2 && c.k2d) return c;
+    // 예전 저장값(기본 비용이 바뀌기 전) → 새 기본 비용을 쓰고 수수료율·자조금만 유지
+    if (c && c.k1 && c.k2) return { r0: c.r0 === undefined ? COST_DEF.r0 : c.r0, r1: c.r1, r2: c.r2, k1: COST_DEF.k1, k2: COST_DEF.k2, k2d: COST_DEF.k2d, ver: COST_DEF.ver };
   } catch (e) {}
   return COST_DEF;
 }
-// 한 기록의 순수익 = 출하금액 − 수수료 − 수량×박스당 비용 (kg을 모르는 포장은 박스 비용 0)
+// 한 기록의 순수익 = (출하금액 − 자조금) − 남은 금액의 수수료 − 수량×박스당 비용 (kg을 모르는 포장은 박스 비용 0)
 function netOf(x) {
-  var c = getCost(), m = /^(\d+)kg/.exec(x.pack), k = m && (m[1] === '2' && /^1단/.test(x.spec || '') ? c.k2d : c['k' + m[1]]), amt = x.price * x.qty;
-  return Math.round(amt - amt * (c.r1 + c.r2) / 100 - x.qty * (k ? k[0] + k[1] + k[2] : 0));
+  var c = getCost(), m = /^(\d+)kg/.exec(x.pack), k = m && (m[1] === '2' && /^1단/.test(x.spec || '') ? c.k2d : c['k' + m[1]]), amt = x.price * x.qty, rest = amt - amt * c.r0 / 100;   // 자조금을 먼저 뺀 금액에서 수수료를 계산한다
+  return Math.round(rest - rest * (c.r1 + c.r2) / 100 - x.qty * (k ? k[0] + k[1] + k[2] : 0));
 }
 function saveCost() {
   function v(id) { return Number(document.getElementById(id).value) || 0; }
-  localStorage.setItem(COST_KEY, JSON.stringify({ r1: v('cR1'), r2: v('cR2'),
-    k1: [v('c1t'), v('c1y'), v('c1p')], k2: [v('c2t'), v('c2y'), v('c2p')], k2d: [v('c2t'), v('c2dy'), v('c2dp')] }));
+  localStorage.setItem(COST_KEY, JSON.stringify({ r0: v('cR0'), r1: v('cR1'), r2: v('cR2'),
+    k1: [v('c1t'), v('c1y'), v('c1p')], k2: [v('c2t'), v('c2y'), v('c2p')], k2d: [v('c2t'), v('c2dy'), v('c2dp')], ver: COST_DEF.ver }));
   renderLog();
 }
 function loadCostForm() {
   var c = getCost();
   function s(id, val) { document.getElementById(id).value = val; }
-  s('cR1', c.r1); s('cR2', c.r2);
+  s('cR0', c.r0); s('cR1', c.r1); s('cR2', c.r2);
   s('c1t', c.k1[0]); s('c1y', c.k1[1]); s('c1p', c.k1[2]);
   s('c2t', c.k2[0]); s('c2y', c.k2[1]); s('c2p', c.k2[2]); s('c2dy', c.k2d[1]); s('c2dp', c.k2d[2]);
 }
